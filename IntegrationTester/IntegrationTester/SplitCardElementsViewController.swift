@@ -67,6 +67,13 @@ class SplitCardElementsViewController: UIViewController {
         let config = Configuration.getConfiguration()
         BasisTheoryElements.apiKey = config.btApiKey ?? ""
 
+        #if DEBUG
+        if ProcessInfo.processInfo.arguments.contains("-scanDemo") {
+            configureScanDemo()
+            return
+        }
+        #endif
+
         readOnlyTextField.setValueRef(element: cardNumberTextField)
 
         setStyles(textField: cardNumberTextField, placeholder: "Card Number")
@@ -132,4 +139,87 @@ class SplitCardElementsViewController: UIViewController {
     @objc private func didEndEditing(_ textField: UITextField) {
         textField.backgroundColor = lightBackgroundColor
     }
+
+    #if DEBUG
+    private let scanStatus = UILabel()
+
+    private func configureScanDemo() {
+        BasisTheoryElements.basePath = "https://api.test.basistheory.com"
+        view.subviews.forEach { $0.isHidden = true }
+        let title = UILabel()
+        title.text = "Card details"
+        title.font = .boldSystemFont(ofSize: 32)
+        let label = UILabel()
+        label.text = "BASIS THEORY   /   iOS ELEMENTS"
+        label.font = .boldSystemFont(ofSize: 13)
+        label.textColor = .secondaryLabel
+        let scan = UIButton(configuration: .filled())
+        scan.setTitle("Scan card", for: .normal)
+        scan.addTarget(self, action: #selector(scanTestCard), for: .touchUpInside)
+        let submit = UIButton(configuration: .tinted())
+        submit.setTitle("Create sandbox token", for: .normal)
+        submit.addTarget(self, action: #selector(submitTestCard), for: .touchUpInside)
+        scanStatus.numberOfLines = 0
+        scanStatus.text = "Synthetic cards only. Cover the security code before opening the camera."
+        scanStatus.font = .systemFont(ofSize: 16)
+        let stack = UIStackView(arrangedSubviews: [label, title])
+        stack.axis = .vertical
+        stack.spacing = 14
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(stack)
+        NSLayoutConstraint.activate([
+            stack.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 32),
+            stack.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 24),
+            stack.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -24)
+        ])
+        cardNumberTextField.binLookup = false
+        cvcTextField.setConfig(options: CardVerificationCodeOptions(cardNumberUITextField: cardNumberTextField))
+        let fields: [UITextField] = [cardNumberTextField, expirationDateTextField, cvcTextField]
+        for (field, hint) in zip(fields, ["Card number", "MM/YY", "CVC"]) {
+            field.isHidden = false
+            field.placeholder = hint
+            field.borderStyle = .roundedRect
+            field.font = .monospacedDigitSystemFont(ofSize: 20, weight: .regular)
+            field.heightAnchor.constraint(equalToConstant: 50).isActive = true
+            stack.addArrangedSubview(field)
+        }
+        for button in [scan, submit] {
+            button.heightAnchor.constraint(equalToConstant: 48).isActive = true
+            stack.addArrangedSubview(button)
+        }
+        stack.addArrangedSubview(scanStatus)
+    }
+
+    @objc private func scanTestCard() {
+        CardScanner.present(from: self, number: cardNumberTextField, expiry: expirationDateTextField,
+                            cvc: cvcTextField) { [weak self] status, fields in
+            self?.scanStatus.text = "Scan result • " + status.rawValue + "\n" + fields.joined(separator: ", ")
+        }
+    }
+
+    @objc private func submitTestCard() {
+        guard let key = Configuration.getConfiguration().btApiKey, key.count > 30 else {
+            scanStatus.text = "Configure a sandbox public key in Env.plist."
+            return
+        }
+        let card: [String: Any] = ["number": cardNumberTextField!, "expiration_month": expirationDateTextField.month(),
+                                    "expiration_year": expirationDateTextField.year(), "cvc": cvcTextField!]
+        BasisTheoryElements.tokenize(body: ["type": "card", "data": card], apiKey: key) { [weak self] data, error in
+            DispatchQueue.main.async {
+                self?.scanStatus.text = error == nil && data != nil ? "Sandbox token created" : "Tokenization failed"
+            }
+        }
+    }
+
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        #if targetEnvironment(simulator)
+        if ProcessInfo.processInfo.arguments.contains("-scanDemo"),
+           ProcessInfo.processInfo.arguments.contains("-replayScan"), scanStatus.tag == 0 {
+            scanStatus.tag = 1
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2) { self.scanTestCard() }
+        }
+        #endif
+    }
+    #endif
 }

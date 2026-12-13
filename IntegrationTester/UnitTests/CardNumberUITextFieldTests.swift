@@ -567,3 +567,22 @@ final class CardNumberUITextFieldTests: XCTestCase {
         waitForExpectations(timeout: TIMEOUT_EXPECTATION)
     }
 }
+
+final class CardReadingTests: XCTestCase {
+    func testNormalizesOnlyOneUnambiguousDate() {
+        let number = "4242 4242 4242 4242"
+        XCTAssertEqual(CardReading.parse([number, "12/2032", "123"])?.expiry, "12/32")
+        for date in ["12/20", "13/32", "11/32 123", "123", "12/32 10/32"] {
+            let result = CardReading.parse([number, date])
+            XCTAssertEqual(result?.number, "4242424242424242")
+            XCTAssertNil(result?.expiry)
+        }
+        XCTAssertNil(CardReading.parse([number, "12/32", "01/31"])?.expiry)
+    }
+
+    func testRejectsMultipleOrUnrecognizedCards() {
+        XCTAssertNil(CardReading.parse(["4242424242424242", "5555555555554444"]))
+        XCTAssertNil(CardReading.parse(["4242424242424243"]))
+        XCTAssertNil(CardReading.parse(["42424242", "42424242"]))
+    }
+}

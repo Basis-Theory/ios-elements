@@ -24,14 +24,23 @@ struct TelemetryLogging {
             .build()
         
     static func info(_ message: String, error: Error? = nil, attributes: [String: Encodable]? = nil) {
+        #if DEBUG
+        if ProcessInfo.processInfo.arguments.contains("-scanDemo") { return }
+        #endif
         logger.log(message: message, level: "info", error: error, attributes: attributes)
     }
     
     static func warn(_ message: String, error: Error? = nil, attributes: [String: Encodable]? = nil) {
+        #if DEBUG
+        if ProcessInfo.processInfo.arguments.contains("-scanDemo") { return }
+        #endif
         logger.log(message: message, level: "warn", error: error, attributes: attributes)
     }
     
     static func error(_ message: String, error: Error? = nil, attributes: [String: Encodable]? = nil) {
+        #if DEBUG
+        if ProcessInfo.processInfo.arguments.contains("-scanDemo") { return }
+        #endif
         logger.log(message: message, level: "error", error: error, attributes: attributes)
     }
 }

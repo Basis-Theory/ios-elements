@@ -297,7 +297,7 @@
         <!--Split Card Elements View Controller-->
         <scene sceneID="oDY-lw-nmO">
             <objects>
-                <viewController id="1yo-MQ-bQK" customClass="SplitCardElementsViewController" customModule="IntegrationTester" customModuleProvider="target" sceneMemberID="viewController">
+                <viewController storyboardIdentifier="ScanDemo" id="1yo-MQ-bQK" customClass="SplitCardElementsViewController" customModule="IntegrationTester" customModuleProvider="target" sceneMemberID="viewController">
                     <view key="view" contentMode="scaleToFill" id="NwW-gt-gba">
                         <rect key="frame" x="0.0" y="0.0" width="393" height="783"/>
                         <autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES"/>
