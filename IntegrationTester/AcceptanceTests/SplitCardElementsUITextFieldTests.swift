@@ -182,6 +182,21 @@ final class SplitCardElementsIntegrationTesterUITests: XCTestCase {
 
 #if targetEnvironment(simulator)
 final class CardScanUITests: XCTestCase {
+    func testCancelAndSwitchModes() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-scanDemo", "-holdScan"]
+        app.launch()
+        app.buttons["Scan inline"].tap()
+        XCTAssertTrue(app.textFields["Card number"].isHittable)
+        app.buttons["Cancel"].tap()
+        XCTAssertTrue(app.buttons["Scan in popup"].waitForExistence(timeout: 3))
+        app.buttons["Scan in popup"].tap()
+        app.buttons["Cancel and type"].tap()
+        XCTAssertTrue(app.buttons["Scan inline"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.buttons["Scan in popup"].isEnabled)
+        XCTAssertTrue(app.buttons["Clear"].isEnabled)
+    }
+
     func testSyntheticFrames() { exercise(false) }
     func testInline() { exercise(true, inline: true) }
     func testDenseWrappedCard() { exercise(true) }
@@ -189,9 +204,8 @@ final class CardScanUITests: XCTestCase {
     private func exercise(_ dense: Bool, inline: Bool = false) {
         let app = XCUIApplication()
         app.launchArguments = dense ? ["-scanDemo", "-denseScan"] : ["-scanDemo"]
-        if inline { app.launchArguments.append("-inlineScan") }
         app.launch()
-        app.buttons["Scan card"].tap()
+        app.buttons[inline ? "Scan inline" : "Scan in popup"].tap()
         XCTAssertTrue(app.staticTexts["Scan complete. Review the details."].waitForExistence(timeout: 15))
         XCTAssertEqual(app.textFields["Card number"].value as? String, dense ? "4000 0000 0000 0002" : "4242 4242 4242 4242")
         XCTAssertEqual(app.textFields["MM/YY"].value as? String, dense ? "08/34" : "12/32")

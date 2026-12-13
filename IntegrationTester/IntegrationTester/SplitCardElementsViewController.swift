@@ -141,6 +141,11 @@ class SplitCardElementsViewController: UIViewController {
     #if DEBUG
     private let scanStatus = UILabel()
     private let previewSlot = UIView()
+    private let actions = UIStackView()
+    private let toolbar = UIStackView()
+    private let zoom = UISegmentedControl(items: ["1×", "1.5×", "2×"])
+    private let clearButton = UIButton(configuration: .plain())
+    private var controls: CardScanner.Controls?
     private var clearing: DispatchWorkItem?
 
     private func configureScanDemo() {
@@ -148,59 +153,139 @@ class SplitCardElementsViewController: UIViewController {
         view.subviews.forEach { $0.isHidden = true }
         let title = UILabel()
         title.text = "Card details"
-        title.font = .boldSystemFont(ofSize: 32)
+        title.font = .boldSystemFont(ofSize: 30)
         let label = UILabel()
-        label.text = "BASIS THEORY   /   iOS ELEMENTS"
+        label.text = "BASIS THEORY   /   ELEMENTS"
         label.font = .boldSystemFont(ofSize: 13)
         label.textColor = .secondaryLabel
-        let scan = UIButton(configuration: .filled())
-        scan.setTitle("Scan card", for: .normal)
-        scan.addTarget(self, action: #selector(scanTestCard), for: .touchUpInside)
-        let submit = UIButton(configuration: .tinted())
-        submit.setTitle("Clear", for: .normal)
-        submit.addTarget(self, action: #selector(clearScan), for: .touchUpInside)
-        scanStatus.numberOfLines = 0
-        scanStatus.text = "On-device scan. Review your fields and clear when finished."
-        scanStatus.font = .systemFont(ofSize: 16)
-        let stack = UIStackView(arrangedSubviews: [label, title])
+        clearButton.setTitle("Clear", for: .normal)
+        clearButton.addTarget(self, action: #selector(clearScan), for: .touchUpInside)
+        let heading = UIStackView(arrangedSubviews: [title, clearButton])
+        heading.alignment = .center
+        let scroll = UIScrollView()
+        scroll.translatesAutoresizingMaskIntoConstraints = false
+        scroll.keyboardDismissMode = .onDrag
+        view.addSubview(scroll)
+        let stack = UIStackView(arrangedSubviews: [label, heading])
         stack.axis = .vertical
         stack.spacing = 14
         stack.translatesAutoresizingMaskIntoConstraints = false
-        view.addSubview(stack)
+        scroll.addSubview(stack)
+        let width = stack.widthAnchor.constraint(equalTo: scroll.frameLayoutGuide.widthAnchor, constant: -40)
+        width.priority = .defaultHigh
         NSLayoutConstraint.activate([
-            stack.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 32),
-            stack.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 24),
-            stack.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -24)
+            scroll.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
+            scroll.bottomAnchor.constraint(equalTo: view.keyboardLayoutGuide.topAnchor),
+            scroll.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor),
+            scroll.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor),
+            scroll.contentLayoutGuide.widthAnchor.constraint(equalTo: scroll.frameLayoutGuide.widthAnchor),
+            stack.topAnchor.constraint(equalTo: scroll.contentLayoutGuide.topAnchor, constant: 24),
+            stack.bottomAnchor.constraint(equalTo: scroll.contentLayoutGuide.bottomAnchor, constant: -24),
+            stack.centerXAnchor.constraint(equalTo: scroll.contentLayoutGuide.centerXAnchor),
+            stack.widthAnchor.constraint(lessThanOrEqualToConstant: 540), width
         ])
         cardNumberTextField.binLookup = false
         cvcTextField.setConfig(options: CardVerificationCodeOptions(cardNumberUITextField: cardNumberTextField))
         let fields: [UITextField] = [cardNumberTextField, expirationDateTextField, cvcTextField]
+        let details = UIStackView()
+        details.distribution = .fillEqually
+        details.spacing = 12
         for (field, hint) in zip(fields, ["Card number", "MM/YY", "CVC"]) {
             field.isHidden = false
             field.placeholder = hint
             field.borderStyle = .roundedRect
-            field.font = .monospacedDigitSystemFont(ofSize: 20, weight: .regular)
+            field.font = .monospacedDigitSystemFont(ofSize: 19, weight: .regular)
             field.heightAnchor.constraint(equalToConstant: 50).isActive = true
-            stack.addArrangedSubview(field)
+            (field === cardNumberTextField ? stack : details).addArrangedSubview(field)
         }
-        for button in [scan, submit] {
-            button.heightAnchor.constraint(equalToConstant: 48).isActive = true
-            stack.addArrangedSubview(button)
+        stack.addArrangedSubview(details)
+        actions.axis = .vertical
+        actions.spacing = 12
+        for inline in [true, false] {
+            var config: UIButton.Configuration = inline ? .filled() : .tinted()
+            config.title = inline ? "Scan inline" : "Scan in popup"
+            config.image = UIImage(systemName: inline ? "viewfinder" : "rectangle.on.rectangle")
+            config.imagePadding = 10
+            config.cornerStyle = .large
+            let button = UIButton(configuration: config)
+            button.addAction(UIAction { [weak self] _ in self?.scanTestCard(inline: inline) }, for: .touchUpInside)
+            button.heightAnchor.constraint(equalToConstant: 52).isActive = true
+            actions.addArrangedSubview(button)
         }
+        stack.addArrangedSubview(actions)
+        previewSlot.layer.cornerRadius = 16
+        previewSlot.clipsToBounds = true
+        previewSlot.backgroundColor = .black
+        let ratio = previewSlot.heightAnchor.constraint(equalTo: previewSlot.widthAnchor, multiplier: 9.0/16)
+        ratio.priority = .defaultHigh
+        ratio.isActive = true
+        previewSlot.isHidden = true
+        stack.addArrangedSubview(previewSlot)
+        toolbar.spacing = 10
+        toolbar.alignment = .center
+        #if targetEnvironment(macCatalyst)
+        let rotate = UIButton(configuration: .tinted())
+        rotate.setTitle("Rotate camera 90°", for: .normal)
+        rotate.addAction(UIAction { [weak self] _ in self?.controls?.rotate() }, for: .touchUpInside)
+        toolbar.addArrangedSubview(rotate)
+        #else
+        zoom.accessibilityLabel = "Camera zoom"
+        zoom.addAction(UIAction { [weak self] _ in
+            guard let self = self else { return }
+            self.controls?.setZoom(1 + CGFloat(self.zoom.selectedSegmentIndex) / 2)
+        }, for: .valueChanged)
+        toolbar.addArrangedSubview(zoom)
+        #endif
+        let cancel = UIButton(configuration: .plain())
+        cancel.setTitle("Cancel", for: .normal)
+        cancel.addAction(UIAction { [weak self] _ in self?.controls?.cancel() }, for: .touchUpInside)
+        toolbar.addArrangedSubview(cancel)
+        toolbar.isHidden = true
+        stack.addArrangedSubview(toolbar)
+        scanStatus.numberOfLines = 0
+        scanStatus.text = "Scan here in the form or open the Elements scanner."
+        scanStatus.textColor = .secondaryLabel
+        scanStatus.font = .systemFont(ofSize: 15)
         stack.addArrangedSubview(scanStatus)
-        if ProcessInfo.processInfo.arguments.contains("-inlineScan") {
-            previewSlot.heightAnchor.constraint(equalToConstant: 318).isActive = true
-            stack.addArrangedSubview(previewSlot)
-        }
         NotificationCenter.default.addObserver(self, selector: #selector(clearScan),
                                                name: UIApplication.didEnterBackgroundNotification, object: nil)
     }
 
-    @objc private func scanTestCard() {
-        guard !children.contains(where: { $0 is CardScanner }) else { return }
+    private func scanTestCard(inline: Bool) {
+        guard controls == nil, presentedViewController == nil else { return }
+        view.endEditing(true)
+        if inline {
+            let camera = CardScanner.Controls(initialZoom: 1)
+            controls = camera
+            zoom.selectedSegmentIndex = 0
+            zoom.isEnabled = false
+            camera.onZoomChange = { [weak self] value, range in
+                guard let zoom = self?.zoom else { return }
+                let levels: [CGFloat] = [1, 1.5, 2]
+                zoom.isEnabled = range.lowerBound < range.upperBound
+                for (index, level) in levels.enumerated() {
+                    zoom.setEnabled(range.contains(level), forSegmentAt: index)
+                }
+                zoom.selectedSegmentIndex = levels.firstIndex { abs(value - $0) < 0.01 } ?? UISegmentedControl.noSegment
+            }
+            actions.isHidden = true
+            clearButton.isEnabled = false
+            previewSlot.isHidden = false
+            toolbar.isHidden = false
+            view.layoutIfNeeded()
+        }
         scanStatus.text = "Looking for a card…"
         CardScanner.present(from: self, number: cardNumberTextField, expiry: expirationDateTextField,
-                            cvc: cvcTextField, previewIn: previewSlot.superview == nil ? nil : previewSlot) { [weak self] status, fields in
+                            cvc: cvcTextField, previewIn: inline ? previewSlot : nil, controls: controls) { [weak self] status, fields in
+            switch status {
+            case .starting, .scanning, .progress: break
+            default:
+                self?.controls = nil
+                self?.toolbar.isHidden = true
+                self?.previewSlot.isHidden = true
+                self?.actions.isHidden = false
+                self?.clearButton.isEnabled = true
+            }
             let text: String
             switch status {
             case .starting: text = "Starting camera…"
@@ -238,7 +323,7 @@ class SplitCardElementsViewController: UIViewController {
         if ProcessInfo.processInfo.arguments.contains("-scanDemo"),
            ProcessInfo.processInfo.arguments.contains("-replayScan"), scanStatus.tag == 0 {
             scanStatus.tag = 1
-            DispatchQueue.main.asyncAfter(deadline: .now() + 2) { self.scanTestCard() }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2) { self.scanTestCard(inline: ProcessInfo.processInfo.arguments.contains("-inlineScan")) }
         }
         #endif
     }

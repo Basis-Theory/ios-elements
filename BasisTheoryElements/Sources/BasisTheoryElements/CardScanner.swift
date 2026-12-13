@@ -167,6 +167,30 @@ public final class CardScanner: UIViewController, AVCaptureVideoDataOutputSample
     }
     #endif
 
+    /// Pass one instance per inline scan to render only the SDK camera in previewIn.
+    /// The host owns the buttons. No frames or card values cross this interface.
+    @MainActor public final class Controls {
+        fileprivate weak var scanner: CardScanner?
+        fileprivate let initialZoom: CGFloat
+        public var onZoomChange: ((CGFloat, ClosedRange<CGFloat>) -> Void)?
+
+        public init(initialZoom: CGFloat = 1) {
+            self.initialZoom = initialZoom.isFinite ? initialZoom : 1
+        }
+
+        public func setZoom(_ value: CGFloat) {
+            guard value.isFinite else { return }
+            scanner?.setZoom(value)
+        }
+
+        public func cancel() { scanner?.close() }
+
+        #if targetEnvironment(macCatalyst)
+        public func rotate() { scanner?.rotateCamera() }
+        #endif
+    }
+
+    private var controls: Controls?
     private let session = AVCaptureSession()
     private let queue = DispatchQueue(label: "com.basistheory.cardscan")
     private let preview = UIImageView()
@@ -188,14 +212,22 @@ public final class CardScanner: UIViewController, AVCaptureVideoDataOutputSample
     public static func present(from host: UIViewController, number: CardNumberUITextField,
                                expiry: CardExpirationDateUITextField, cvc: CardVerificationCodeUITextField,
                                previewIn container: UIView? = nil,
+                               controls: Controls? = nil,
                                completion: @escaping (CardScanStatus, [String]) -> Void) {
+        if controls != nil && container == nil {
+            completion(.unavailable, [])
+            return
+        }
         if let target = container, target.window == nil || target.bounds.isEmpty {
             completion(.unavailable, [])
             return
         }
         let fields: [TextElementUITextField] = [number, expiry, cvc]
         let start = {
+            guard controls?.scanner == nil else { completion(.unavailable, []); return }
             let scanner = CardScanner()
+            scanner.controls = controls
+            controls?.scanner = scanner
             scanner.modalPresentationStyle = .fullScreen
             scanner.report = completion
             scanner.commit = { [weak scanner] reading in
@@ -267,6 +299,14 @@ public final class CardScanner: UIViewController, AVCaptureVideoDataOutputSample
         preview.isUserInteractionEnabled = true
         preview.addGestureRecognizer(UIPinchGestureRecognizer(target: self, action: #selector(pinch(_:))))
         preview.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(focus(_:))))
+        if controls != nil {
+            preview.frame = view.bounds
+            preview.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+            preview.contentMode = .scaleAspectFit
+            preview.clipsToBounds = true
+            view.addSubview(preview)
+            return
+        }
         let stack = UIStackView(arrangedSubviews: [title, message, preview, zoomControls, cancel])
         #if targetEnvironment(macCatalyst)
         let rotate = UIButton(type: .system)
@@ -363,7 +403,7 @@ public final class CardScanner: UIViewController, AVCaptureVideoDataOutputSample
         zoomControls.setEnabled(limit >= 2, forSegmentAt: 2)
         // Give long-focus main lenses room to focus without shrinking the text.
         let distance = (wide ?? device).minimumFocusDistance
-        setZoom(ScanZoom.initial(distanceMM: distance, limit: limit))
+        setZoom(controls?.initialZoom ?? ScanZoom.initial(distanceMM: distance, limit: limit))
         focusCamera(at: CGPoint(x: 0.5, y: 0.5))
     }
 
@@ -379,10 +419,13 @@ public final class CardScanner: UIViewController, AVCaptureVideoDataOutputSample
 
     private func setZoom(_ requested: CGFloat) {
         guard let device = camera, (try? device.lockForConfiguration()) != nil else { return }
-        defer { device.unlockForConfiguration() }
         let factor = ScanZoom.factor(requested, base: zoomBase, minimum: device.minAvailableVideoZoomFactor,
                                      maximum: device.maxAvailableVideoZoomFactor)
         device.videoZoomFactor = factor
+        device.unlockForConfiguration()
+        let minimum = max(1, device.minAvailableVideoZoomFactor / zoomBase)
+        let maximum = max(minimum, min(2, device.maxAvailableVideoZoomFactor / zoomBase))
+        controls?.onZoomChange?(factor / zoomBase, minimum...maximum)
         zoomControls.selectedSegmentIndex = [CGFloat(1), 1.5, 2].firstIndex {
             abs($0 - factor / zoomBase) < 0.01
         } ?? UISegmentedControl.noSegment
@@ -441,6 +484,7 @@ public final class CardScanner: UIViewController, AVCaptureVideoDataOutputSample
         layer = live
         updateOrientation()
         #endif
+        guard active else { return }
         queue.async { [session] in session.startRunning() }
     }
 
@@ -526,6 +570,7 @@ public final class CardScanner: UIViewController, AVCaptureVideoDataOutputSample
             }
         }
         preview.image = image
+        if ProcessInfo.processInfo.arguments.contains("-holdScan") { return }
         guard let cg = image.cgImage else { finish(.failed); return }
         queue.asyncAfter(deadline: .now() + 0.25) { [weak self] in
             self?.recognize(VNImageRequestHandler(cgImage: cg), height: 1)
@@ -539,6 +584,8 @@ public final class CardScanner: UIViewController, AVCaptureVideoDataOutputSample
     private func finish(_ status: CardScanStatus, _ fields: [String] = [], after: (() -> Void)? = nil) {
         guard active else { return }
         active = false
+        controls?.scanner = nil
+        controls = nil
         preview.isHidden = true
         preview.image = nil
         layer?.removeFromSuperlayer()

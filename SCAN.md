@@ -2,7 +2,7 @@
 
 Build the IntegrationTester project in Debug with Xcode and select the **CardScan** scheme. Copy IntegrationTester/Env.plist.example to IntegrationTester/Env.plist if it is absent. No key or submission is needed. The sample disables BIN lookup, clears after 30 seconds and clears on backgrounding. Use synthetic cards during review.
 
-- Simulator builds use Apple Vision on generated images. The scheme selects a dark card with two number rows and a stacked date label. Disable -denseScan for a simple card. Enable -inlineScan for the embedded scanner or -replayScan for an automatic start.
+- Simulator builds use Apple Vision on generated images. The scheme selects a dark card with two number rows and a stacked date label. Disable -denseScan for a simple card. Choose **Scan inline** for a camera inside the form or **Scan in popup** for the full-screen SDK. For simulator replay, enable -replayScan and optionally -inlineScan.
 - On a physical iPhone, sign IntegrationTester with your development team and select the phone as the destination. Add NSCameraUsageDescription in integrating apps. The request starts only after a tap. The preview uses the back camera and adjusts to rotation. On supported phones the scanner uses the multi-camera system for close focus. Tap the card to focus and meter exposure. Pinch or select 1×, 1.5× or 2× to change zoom. Cameras reporting at least 150 mm minimum focus distance on the wide lens start at 1.5× when available.
 - Mac Catalyst uses the default camera. Enable the camera entitlement in sandboxed apps. Verify that printed text reads left to right. Try the four orientations of a synthetic card and check all three fields. Use **Rotate camera 90°** if needed. Manual rotation takes priority for the rest of that scan.
 - The library targets iOS 15. IntegrationTester requires 15.6 or later. Run UnitTests/ScanZoomTests, UnitTests/CardReadingTests and AcceptanceTests/CardScanUITests using the IntegrationTester scheme on a simulator.
@@ -17,6 +17,25 @@ CardScanner.present(from: self, number: number, expiry: expiry, cvc: cvc,
     self?.updateScanStatus(status, fields)
 }
 ```
+
+### Host controls
+
+For **Scan inline**, the demo supplies a 16:9 camera slot, its own status label and a cancel button. It displays custom zoom controls on iPhone and a rotate button on Mac Catalyst. Pass a controls instance with the slot to hide the built-in controls. Keep the container attached and provide a visible cancel action. Use one instance per scan and update the UI on the main thread.
+
+```swift
+let controls = CardScanner.Controls(initialZoom: 1)
+controls.onZoomChange = { [weak self] current, supported in
+    self?.updateZoomButtons(current, supported)
+}
+CardScanner.present(from: self, number: number, expiry: expiry, cvc: cvc,
+                    previewIn: cameraSlot, controls: controls) { [weak self] status, fields in
+    self?.updateScanStatus(status, fields)
+}
+// In the host's button actions, call controls.setZoom(1.5) or controls.cancel().
+// Mac Catalyst also provides controls.rotate() for clockwise quarter turns.
+```
+
+Zoom is relative to the main lens and capped at 2×. Use the reported range to disable unsupported choices. Pinching also updates the callback. The host gets zoom state and scan events only. Omitting controls keeps the standard SDK buttons. Omitting both controls and previewIn opens the SDK popup.
 
 This is a multi-event callback. Expect starting, scanning, progress and one terminal status of filled, cancelled, denied, unavailable, failed or timedOut. The only scan metadata is field names (number, expiry, cvc). Continue to use normal Elements change events for validation. Keep submission separate and require review. Speech and UI messages should use field names only.
 
