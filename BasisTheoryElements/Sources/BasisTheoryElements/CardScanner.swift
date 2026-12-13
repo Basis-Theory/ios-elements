@@ -1,4 +1,5 @@
 import AVFoundation
+import CoreImage
 import Combine
 import UIKit
 import Vision
@@ -95,11 +96,85 @@ struct ScanAgreement {
     }
 }
 
+enum ScanZoom {
+    static func initial(distanceMM: Int, limit: CGFloat) -> CGFloat {
+        distanceMM >= 150 && limit >= 1.5 ? 1.5 : 1
+    }
+
+    static func factor(_ requested: CGFloat, base: CGFloat, minimum: CGFloat, maximum: CGFloat) -> CGFloat {
+        min(maximum, max(minimum, base * min(2, max(1, requested))))
+    }
+}
+
 public final class CardScanner: UIViewController, AVCaptureVideoDataOutputSampleBufferDelegate {
+    #if targetEnvironment(macCatalyst)
+    // Accessed only by the serial capture queue. Never retain a frame for retries.
+    private let renderer = CIContext(options: [.cacheIntermediates: false])
+    private var turns: Int?
+    private var manualRotation = false
+    private var frameIndex = 0
+    private var foundOrientation = false
+    private var needsDetails = false
+
+    @objc private func rotateCamera() {
+        queue.async { [weak self] in
+            guard let self = self else { return }
+            self.manualRotation = true
+            self.turns = ((self.turns ?? 0) + 1) % 4
+        }
+    }
+
+    // Vision can decode upside-down text. Use the direction of the longest
+    // numeric line to correct the preview, even when OCR already succeeded.
+    private static func uprightTurns(_ observations: [VNRecognizedTextObservation]) -> Int? {
+        var best = 3
+        var result: Int?
+        for observation in observations {
+            guard let text = observation.topCandidates(1).first else { continue }
+            let count = text.string.filter(\.isNumber).count
+            guard count > best else { continue }
+            best = count
+            let dx = observation.topRight.x - observation.topLeft.x
+            let dy = observation.topRight.y - observation.topLeft.y
+            result = abs(dx) >= abs(dy) ? (dx >= 0 ? 0 : 2) : (dy > 0 ? 1 : 3)
+        }
+        return result
+    }
+
+    private func readMacFrame(_ buffer: CVPixelBuffer) {
+        let raw = CIImage(cvPixelBuffer: buffer)
+        let displayed = turns ?? (raw.extent.height > raw.extent.width ? 1 : 0)
+        let orientations: [CGImagePropertyOrientation] = [.up, .right, .down, .left]
+        let visible = raw.oriented(orientations[displayed])
+        guard let image = renderer.createCGImage(visible, from: visible.extent) else { return }
+        if turns == nil { turns = displayed }
+        DispatchQueue.main.async { [weak self] in
+            guard let self = self, self.active else { return }
+            self.preview.image = UIImage(cgImage: image)
+        }
+        // Probe alternate rotations without flipping the preview on missed frames.
+        let offsets = [0, 0, 2, 0, 1, 0, 3]
+        let offset: Int
+        if foundOrientation || manualRotation {
+            offset = needsDetails && frameIndex % 2 == 1 ? 2 : 0
+        } else {
+            offset = offsets[frameIndex % offsets.count]
+        }
+        frameIndex += 1
+        let candidate = (displayed + offset) % 4
+        let handler = VNImageRequestHandler(cgImage: image, orientation: orientations[offset])
+        recognize(handler, height: 1, rotation: candidate)
+    }
+    #endif
+
     private let session = AVCaptureSession()
     private let queue = DispatchQueue(label: "com.basistheory.cardscan")
     private let preview = UIImageView()
     private let message = UILabel()
+    private let zoomControls = UISegmentedControl(items: ["1×", "1.5×", "2×"])
+    private var zoomBase: CGFloat = 1
+    private var pinchStart: CGFloat = 1
+    private var camera: AVCaptureDevice?
     private var layer: AVCaptureVideoPreviewLayer?
     private var agreement = ScanAgreement()
     private var writing = false
@@ -183,7 +258,24 @@ public final class CardScanner: UIViewController, AVCaptureVideoDataOutputSample
         cancel.setTitle("Cancel and type", for: .normal)
         cancel.tintColor = .systemMint
         cancel.addTarget(self, action: #selector(close), for: .touchUpInside)
-        let stack = UIStackView(arrangedSubviews: [title, message, preview, cancel])
+        zoomControls.isHidden = true
+        zoomControls.accessibilityLabel = "Camera zoom"
+        zoomControls.backgroundColor = .white.withAlphaComponent(0.18)
+        zoomControls.setTitleTextAttributes([.foregroundColor: UIColor.white], for: .normal)
+        zoomControls.setTitleTextAttributes([.foregroundColor: UIColor.black], for: .selected)
+        zoomControls.addTarget(self, action: #selector(chooseZoom), for: .valueChanged)
+        preview.isUserInteractionEnabled = true
+        preview.addGestureRecognizer(UIPinchGestureRecognizer(target: self, action: #selector(pinch(_:))))
+        preview.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(focus(_:))))
+        let stack = UIStackView(arrangedSubviews: [title, message, preview, zoomControls, cancel])
+        #if targetEnvironment(macCatalyst)
+        let rotate = UIButton(type: .system)
+        rotate.setTitle("Rotate camera 90°", for: .normal)
+        rotate.tintColor = .systemMint
+        rotate.addTarget(self, action: #selector(rotateCamera), for: .touchUpInside)
+        stack.insertArrangedSubview(rotate, at: 3)
+        preview.contentMode = .scaleAspectFit
+        #endif
         stack.axis = .vertical
         stack.spacing = 24
         stack.translatesAutoresizingMaskIntoConstraints = false
@@ -250,23 +342,96 @@ public final class CardScanner: UIViewController, AVCaptureVideoDataOutputSample
     }
 
     private func updateOrientation() {
+        #if !targetEnvironment(macCatalyst)
         guard let ui = view.window?.windowScene?.interfaceOrientation,
               let orientation = AVCaptureVideoOrientation(rawValue: ui.rawValue) else { return }
         layer?.connection?.videoOrientation = orientation
         session.outputs.first?.connection(with: .video)?.videoOrientation = orientation
+        #endif
+    }
+
+    private func configureCamera(_ device: AVCaptureDevice) {
+        camera = device
+        // A triple or dual-wide camera starts on ultra-wide. Its first switch
+        // factor corresponds to the main lens (1× in the Camera app).
+        let wide = device.constituentDevices.first { $0.deviceType == .builtInWideAngleCamera }
+        if let factor = device.virtualDeviceSwitchOverVideoZoomFactors.first {
+            zoomBase = CGFloat(factor.doubleValue)
+        }
+        let limit = device.maxAvailableVideoZoomFactor / zoomBase
+        zoomControls.isHidden = limit < 1.5
+        zoomControls.setEnabled(limit >= 2, forSegmentAt: 2)
+        // Give long-focus main lenses room to focus without shrinking the text.
+        let distance = (wide ?? device).minimumFocusDistance
+        setZoom(ScanZoom.initial(distanceMM: distance, limit: limit))
+        focusCamera(at: CGPoint(x: 0.5, y: 0.5))
+    }
+
+    @objc private func chooseZoom() {
+        setZoom(1 + CGFloat(zoomControls.selectedSegmentIndex) / 2)
+    }
+
+    @objc private func pinch(_ gesture: UIPinchGestureRecognizer) {
+        guard let camera = camera else { return }
+        if gesture.state == .began { pinchStart = camera.videoZoomFactor / zoomBase }
+        if gesture.state == .changed { setZoom(pinchStart * gesture.scale) }
+    }
+
+    private func setZoom(_ requested: CGFloat) {
+        guard let device = camera, (try? device.lockForConfiguration()) != nil else { return }
+        defer { device.unlockForConfiguration() }
+        let factor = ScanZoom.factor(requested, base: zoomBase, minimum: device.minAvailableVideoZoomFactor,
+                                     maximum: device.maxAvailableVideoZoomFactor)
+        device.videoZoomFactor = factor
+        zoomControls.selectedSegmentIndex = [CGFloat(1), 1.5, 2].firstIndex {
+            abs($0 - factor / zoomBase) < 0.01
+        } ?? UISegmentedControl.noSegment
+    }
+
+    @objc private func focus(_ gesture: UITapGestureRecognizer) {
+        guard let layer = layer else { return }
+        focusCamera(at: layer.captureDevicePointConverted(fromLayerPoint: gesture.location(in: preview)))
+    }
+
+    private func focusCamera(at point: CGPoint) {
+        guard let device = camera, (try? device.lockForConfiguration()) != nil else { return }
+        defer { device.unlockForConfiguration() }
+        if device.isFocusModeSupported(.continuousAutoFocus) {
+            if device.isFocusPointOfInterestSupported { device.focusPointOfInterest = point }
+            device.focusMode = .continuousAutoFocus
+        }
+        if device.isExposurePointOfInterestSupported && device.isExposureModeSupported(.continuousAutoExposure) {
+            device.exposurePointOfInterest = point
+            device.exposureMode = .continuousAutoExposure
+        }
     }
 
     private func startCamera() {
         let output = AVCaptureVideoDataOutput()
-        guard let camera = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .back),
+        #if targetEnvironment(macCatalyst)
+        let device = AVCaptureDevice.default(for: .video)
+        #else
+        let devices: [AVCaptureDevice.DeviceType] = [.builtInTripleCamera, .builtInDualWideCamera, .builtInWideAngleCamera]
+        let discovery = AVCaptureDevice.DiscoverySession(deviceTypes: devices, mediaType: .video, position: .back)
+        let device = discovery.devices.first
+        #endif
+        guard let camera = device,
               let input = try? AVCaptureDeviceInput(device: camera), session.canAddInput(input) else {
             finish(.unavailable); return
         }
         session.addInput(input)
+        if session.canSetSessionPreset(.hd1920x1080) { session.sessionPreset = .hd1920x1080 }
         guard session.canAddOutput(output) else { finish(.unavailable); return }
         output.alwaysDiscardsLateVideoFrames = true
         output.setSampleBufferDelegate(self, queue: queue)
         session.addOutput(output)
+        #if targetEnvironment(macCatalyst)
+        if let connection = output.connection(with: .video), connection.isVideoMirroringSupported {
+            connection.automaticallyAdjustsVideoMirroring = false
+            connection.isVideoMirrored = false
+        }
+        #else
+        configureCamera(camera)
         output.connection(with: .video)?.videoOrientation = .portrait
         let live = AVCaptureVideoPreviewLayer(session: session)
         live.videoGravity = .resizeAspectFill
@@ -275,17 +440,22 @@ public final class CardScanner: UIViewController, AVCaptureVideoDataOutputSample
         preview.layer.addSublayer(live)
         layer = live
         updateOrientation()
+        #endif
         queue.async { [session] in session.startRunning() }
     }
 
     public func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer,
                               from connection: AVCaptureConnection) {
         guard let buffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
+        #if targetEnvironment(macCatalyst)
+        readMacFrame(buffer)
+        #else
         let height = min(1, CGFloat(CVPixelBufferGetWidth(buffer)) / CGFloat(CVPixelBufferGetHeight(buffer)) * 0.5625)
         recognize(VNImageRequestHandler(cvPixelBuffer: buffer), height: height)
+        #endif
     }
 
-    private func recognize(_ handler: VNImageRequestHandler, height: CGFloat) {
+    private func recognize(_ handler: VNImageRequestHandler, height: CGFloat, rotation: Int = 0) {
         let request = VNRecognizeTextRequest()
         request.minimumTextHeight = 0.012
         request.usesLanguageCorrection = false
@@ -297,6 +467,17 @@ public final class CardScanner: UIViewController, AVCaptureVideoDataOutputSample
         }
         let lines = (request.results ?? []).compactMap { $0.topCandidates(1).first }
             .filter { $0.confidence >= 0.6 }.map(\.string)
+        #if targetEnvironment(macCatalyst)
+        let reading = CardReading.parse(lines)
+        if !foundOrientation {
+            guard reading != nil else { return }
+            if !manualRotation, let adjustment = Self.uprightTurns(request.results ?? []) {
+                turns = (rotation + adjustment) % 4
+            }
+            foundOrientation = true
+        }
+        needsDetails = reading?.expiry == nil || reading?.code == nil
+        #endif
         DispatchQueue.main.async { [weak self] in
             guard let self = self, self.active,
                   let current = CardReading.parse(lines, confirmed: self.agreement.number) else { return }

@@ -3,12 +3,13 @@
 Build the IntegrationTester project in Debug with Xcode and select the **CardScan** scheme. Copy IntegrationTester/Env.plist.example to IntegrationTester/Env.plist if it is absent. No key or submission is needed. The sample disables BIN lookup, clears after 30 seconds and clears on backgrounding. Use synthetic cards during review.
 
 - Simulator builds use Apple Vision on generated images. The scheme selects a dark card with two number rows and a stacked date label. Disable -denseScan for a simple card. Enable -inlineScan for the embedded scanner or -replayScan for an automatic start.
-- On a physical iPhone, sign IntegrationTester with your development team and select the phone as the destination. Add NSCameraUsageDescription in integrating apps. The request starts only after a tap. The preview uses the back camera and adjusts to rotation.
-- The library targets iOS 15. IntegrationTester requires 15.6 or later. Run UnitTests/CardReadingTests and AcceptanceTests/CardScanUITests using the IntegrationTester scheme on a simulator.
+- On a physical iPhone, sign IntegrationTester with your development team and select the phone as the destination. Add NSCameraUsageDescription in integrating apps. The request starts only after a tap. The preview uses the back camera and adjusts to rotation. On supported phones the scanner uses the multi-camera system for close focus. Tap the card to focus and meter exposure. Pinch or select 1×, 1.5× or 2× to change zoom. Cameras reporting at least 150 mm minimum focus distance on the wide lens start at 1.5× when available.
+- Mac Catalyst uses the default camera. Enable the camera entitlement in sandboxed apps. Verify that printed text reads left to right. Try the four orientations of a synthetic card and check all three fields. Use **Rotate camera 90°** if needed. Manual rotation takes priority for the rest of that scan.
+- The library targets iOS 15. IntegrationTester requires 15.6 or later. Run UnitTests/ScanZoomTests, UnitTests/CardReadingTests and AcceptanceTests/CardScanUITests using the IntegrationTester scheme on a simulator.
 
 ## Integration
 
-Call on the main thread from a user action. Omit previewIn for full screen. Supply an attached, laid-out UIView for an SDK child controller containing a landscape preview, status and cancel button. Reserve width × 9/16 plus about 120 points for controls. Keep the container mounted until the terminal callback.
+Call on the main thread from a user action. Omit previewIn for full screen. Supply an attached, laid-out UIView for an SDK child controller containing a landscape preview, status and cancel button. Reserve width × 9/16 plus about 180 points for controls. Keep the container mounted until the terminal callback.
 
 ```swift
 CardScanner.present(from: self, number: number, expiry: expiry, cvc: cvc,
@@ -19,6 +20,6 @@ CardScanner.present(from: self, number: number, expiry: expiry, cvc: cvc,
 
 This is a multi-event callback. Expect starting, scanning, progress and one terminal status of filled, cancelled, denied, unavailable, failed or timedOut. The only scan metadata is field names (number, expiry, cvc). Continue to use normal Elements change events for validation. Keep submission separate and require review. Speech and UI messages should use field names only.
 
-Vision runs locally with language correction off. The visible central crop is searched for complete or adjacent number rows, labelled or separated dates and brand-sized codes. Each field requires two matching readings within 1.8 seconds. The first phase lasts up to 20 seconds, followed by up to 10 seconds for missing details. Flip the same card if necessary. Confirmed fields may remain after partial capture. An edit interrupts recognition. A replacement clears old dependent values when the new number is confirmed.
+Vision runs locally with language correction off. The iPhone preview crop or full unmirrored Mac frame is searched for complete or adjacent number rows, labelled or separated dates and brand-sized codes. Each field requires two matching readings within 1.8 seconds. The first phase lasts up to 20 seconds, followed by up to 10 seconds for missing details. Flip the same card if necessary. Confirmed fields may remain after partial capture. An edit interrupts recognition. A replacement clears old dependent values when the new number is confirmed.
 
 The SDK emits no raw scan result. UIKit shares the host process and does not provide browser origin isolation. Do not log fields, capture UI, record sessions or attach production payment credentials. Review app switcher protection and privacy controls before release. Vision segmentation differs from Web OCR. Multiple cards, glare, embossed print or nearby unrelated digits can cause incorrect matches. The simulator cannot establish physical camera quality.
