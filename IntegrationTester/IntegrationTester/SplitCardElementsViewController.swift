@@ -191,9 +191,21 @@ class SplitCardElementsViewController: UIViewController {
     }
 
     @objc private func scanTestCard() {
+        scanStatus.text = "Looking for a test card…"
         CardScanner.present(from: self, number: cardNumberTextField, expiry: expirationDateTextField,
                             cvc: cvcTextField) { [weak self] status, fields in
-            self?.scanStatus.text = "Scan result • " + status.rawValue + "\n" + fields.joined(separator: ", ")
+            let text: String
+            switch status {
+            case .filled:
+                text = fields.contains("expiry") ? "Number and expiry filled. Enter the test CVC." : "Number filled. Enter the expiry and test CVC."
+            case .cancelled: text = "Scan cancelled. You can type the details."
+            case .denied: text = "Allow camera access in Settings or enter the test card manually."
+            case .unavailable: text = "Camera unavailable. Enter the test card manually."
+            case .timedOut: text = "Scan timed out. Try again with better lighting or type the test card."
+            case .failed: text = "Could not read this test card. Try again or type the details."
+            }
+            self?.scanStatus.text = text
+            UIAccessibility.post(notification: .announcement, argument: text)
         }
     }
 

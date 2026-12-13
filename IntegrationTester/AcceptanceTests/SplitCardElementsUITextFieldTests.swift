@@ -187,7 +187,7 @@ final class CardScanUITests: XCTestCase {
         app.launchArguments = ["-scanDemo"]
         app.launch()
         app.buttons["Scan card"].tap()
-        XCTAssertTrue(app.staticTexts["Scan result • filled\nnumber, expiry"].waitForExistence(timeout: 15))
+        XCTAssertTrue(app.staticTexts["Number and expiry filled. Enter the test CVC."].waitForExistence(timeout: 15))
         XCTAssertEqual(app.textFields["Card number"].value as? String, "4242 4242 4242 4242")
         XCTAssertEqual(app.textFields["MM/YY"].value as? String, "12/32")
         app.textFields["CVC"].tap()

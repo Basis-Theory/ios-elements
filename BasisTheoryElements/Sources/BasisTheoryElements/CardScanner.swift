@@ -6,7 +6,7 @@ import Vision
 // This experiment accepts synthetic fixtures only. Never pass recognized strings
 // to the presenting application, including on failure.
 public enum CardScanStatus: String {
-    case filled, cancelled, denied, unavailable, failed
+    case filled, cancelled, denied, unavailable, failed, timedOut
 }
 
 struct CardReading {
@@ -102,9 +102,13 @@ public final class CardScanner: UIViewController, AVCaptureVideoDataOutputSample
         preview.clipsToBounds = true
         preview.layer.borderWidth = 2
         preview.layer.borderColor = UIColor.systemMint.cgColor
+        let width = stack.widthAnchor.constraint(equalTo: view.safeAreaLayoutGuide.widthAnchor, constant: -40)
+        width.priority = .defaultHigh
+        width.isActive = true
         NSLayoutConstraint.activate([
-            stack.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 20),
-            stack.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -20),
+            stack.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+            stack.widthAnchor.constraint(lessThanOrEqualTo: view.safeAreaLayoutGuide.widthAnchor, constant: -40),
+            stack.heightAnchor.constraint(lessThanOrEqualTo: view.safeAreaLayoutGuide.heightAnchor),
             stack.centerYAnchor.constraint(equalTo: view.centerYAnchor),
             preview.heightAnchor.constraint(equalTo: preview.widthAnchor, multiplier: 0.5625)
         ])
@@ -113,11 +117,12 @@ public final class CardScanner: UIViewController, AVCaptureVideoDataOutputSample
     public override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         layer?.frame = preview.bounds
+        updateOrientation()
     }
 
     public override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
-        DispatchQueue.main.asyncAfter(deadline: .now() + 30) { [weak self] in self?.finish(.failed) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 20) { [weak self] in self?.finish(.timedOut) }
         #if targetEnvironment(simulator) && DEBUG
         observeBackground()
         message.text = "Simulator • Synthetic frames\nReading with Apple Vision"
@@ -140,6 +145,13 @@ public final class CardScanner: UIViewController, AVCaptureVideoDataOutputSample
                                                name: UIApplication.willResignActiveNotification, object: nil)
     }
 
+    private func updateOrientation() {
+        guard let ui = view.window?.windowScene?.interfaceOrientation,
+              let orientation = AVCaptureVideoOrientation(rawValue: ui.rawValue) else { return }
+        layer?.connection?.videoOrientation = orientation
+        session.outputs.first?.connection(with: .video)?.videoOrientation = orientation
+    }
+
     private func startCamera() {
         let output = AVCaptureVideoDataOutput()
         guard let camera = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .back),
@@ -158,13 +170,14 @@ public final class CardScanner: UIViewController, AVCaptureVideoDataOutputSample
         live.frame = preview.bounds
         preview.layer.addSublayer(live)
         layer = live
+        updateOrientation()
         queue.async { [session] in session.startRunning() }
     }
 
     public func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer,
                               from connection: AVCaptureConnection) {
         guard let buffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
-        let height = CGFloat(CVPixelBufferGetWidth(buffer)) / CGFloat(CVPixelBufferGetHeight(buffer)) * 0.5625
+        let height = min(1, CGFloat(CVPixelBufferGetWidth(buffer)) / CGFloat(CVPixelBufferGetHeight(buffer)) * 0.5625)
         recognize(VNImageRequestHandler(cvPixelBuffer: buffer), height: height)
     }
 
