@@ -615,6 +615,21 @@ final class CardReadingTests: XCTestCase {
         XCTAssertNil(CardReading.parse([previous, "424"])?.code)
     }
 
+    @MainActor func testStaleNetworkResponseAfterScan() {
+        let number = CardNumberUITextField()
+        number.binLookup = true
+        number.applyScannedNumber("4242424242424242")
+        XCTAssertFalse(number.acceptsLookupResponse(generation: 0, bin: "424242"))
+        number.text = ""
+        number.text = "555555"
+        XCTAssertTrue(number.acceptsLookupResponse(generation: 1, bin: "555555"))
+        number.text = "400000"
+        XCTAssertFalse(number.acceptsLookupResponse(generation: 1, bin: "555555"))
+        XCTAssertTrue(number.acceptsLookupResponse(generation: 1, bin: "400000"))
+        number.text = ""
+        XCTAssertFalse(number.acceptsLookupResponse(generation: 1, bin: "400000"))
+    }
+
     @MainActor func testBrandReplacementAndManualReset() {
         let number = CardNumberUITextField()
         number.text = "378282246310005"

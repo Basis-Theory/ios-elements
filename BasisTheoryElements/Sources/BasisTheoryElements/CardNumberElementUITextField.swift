@@ -19,6 +19,12 @@ final public class CardNumberUITextField: TextElementUITextField, CardElementPro
     private var scanGeneration = 0
     private(set) var hasScannedNumber = false
 
+    // Preserve existing manual-only behavior. After a scan, only the latest
+    // manual lookup in the same generation can update network choices.
+    func acceptsLookupResponse(generation: Int, bin: String) -> Bool {
+        generation == scanGeneration && (scanGeneration == 0 || (!hasScannedNumber && lastBinLookup == bin))
+    }
+
     func applyScannedNumber(_ number: String) {
         protectScanInput()
         scanGeneration += 1
@@ -262,7 +268,7 @@ final public class CardNumberUITextField: TextElementUITextField, CardElementPro
         let generation = scanGeneration
         BinLookup.getBinInfo(bin: bin, apiKey: BasisTheoryElements.apiKey) { [weak self] result, error in
             DispatchQueue.main.async {
-                guard self?.scanGeneration == generation else { return }
+                guard self?.acceptsLookupResponse(generation: generation, bin: bin) == true else { return }
                 if let error = error {
                     self?.rawBinInfo = nil
                 } else {
@@ -285,7 +291,10 @@ final public class CardNumberUITextField: TextElementUITextField, CardElementPro
     }
 
     override func textFieldDidChange(forceEvent: Bool = false) {
-        if super.getValue()?.isEmpty != false { hasScannedNumber = false }
+        if scanProtected && super.getValue()?.isEmpty != false {
+            hasScannedNumber = false
+            lastBinLookup = nil
+        }
         if (super.getValue() == nil) {
             cardBrand = nil
             clearBinInfo()
