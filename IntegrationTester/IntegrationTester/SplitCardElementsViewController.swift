@@ -242,6 +242,7 @@ class SplitCardElementsViewController: UIViewController {
         toolbar.addArrangedSubview(cancel)
         toolbar.isHidden = true
         stack.addArrangedSubview(toolbar)
+        scanStatus.accessibilityIdentifier = "scan-status"
         scanStatus.numberOfLines = 0
         scanStatus.text = "Scan here in the form or open the Elements scanner."
         scanStatus.textColor = .secondaryLabel

@@ -206,7 +206,14 @@ final class CardScanUITests: XCTestCase {
         app.launchArguments = dense ? ["-scanDemo", "-denseScan"] : ["-scanDemo"]
         app.launch()
         app.buttons[inline ? "Scan inline" : "Scan in popup"].tap()
-        XCTAssertTrue(app.staticTexts["Scan complete. Review the details."].waitForExistence(timeout: 32))
+        let status = app.staticTexts["scan-status"]
+        let complete = NSPredicate(format: "label == %@", "Scan complete. Review the details.")
+        let result = XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: complete, object: status)], timeout: 90)
+        guard result == .completed else {
+            let reason = status.exists ? status.label : "Scanner still presented"
+            XCTFail("Expected a complete scan. Status was \(reason)")
+            return
+        }
         XCTAssertEqual(app.textFields["Card number"].value as? String, dense ? "4000 0000 0000 0002" : "4242 4242 4242 4242")
         XCTAssertEqual(app.textFields["MM/YY"].value as? String, dense ? "08/34" : "12/32")
         XCTAssertEqual(app.textFields["CVC"].value as? String, "123")

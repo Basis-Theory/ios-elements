@@ -404,7 +404,13 @@ public final class CardScanner: UIViewController, AVCaptureVideoDataOutputSample
     private func startOnce() {
         guard active, !started else { return }
         started = true
-        DispatchQueue.main.asyncAfter(deadline: .now() + 20) { [weak self] in
+        #if targetEnvironment(simulator) && DEBUG
+        // The replay clock and the simulator's CPU time advance independently.
+        let numberTimeout: TimeInterval = 60
+        #else
+        let numberTimeout: TimeInterval = 20
+        #endif
+        DispatchQueue.main.asyncAfter(deadline: .now() + numberTimeout) { [weak self] in
             guard let self = self, self.agreement.number == nil else { return }
             self.finish(.timedOut)
         }
@@ -566,6 +572,10 @@ public final class CardScanner: UIViewController, AVCaptureVideoDataOutputSample
     private func recognize(_ handler: VNImageRequestHandler, height: CGFloat, rotation: Int = 0,
                            frameTime: Double = ProcessInfo.processInfo.systemUptime) {
         let request = VNRecognizeTextRequest()
+        #if targetEnvironment(simulator) && DEBUG
+        // Shared runners may not have a usable Metal device.
+        request.usesCPUOnly = true
+        #endif
         request.minimumTextHeight = 0.012
         request.usesLanguageCorrection = false
         request.recognitionLevel = .accurate
@@ -600,7 +610,12 @@ public final class CardScanner: UIViewController, AVCaptureVideoDataOutputSample
                 return
             }
             if before.isEmpty {
-                DispatchQueue.main.asyncAfter(deadline: .now() + 10) { [weak self] in
+                #if targetEnvironment(simulator) && DEBUG
+                let detailTimeout: TimeInterval = 25
+                #else
+                let detailTimeout: TimeInterval = 10
+                #endif
+                DispatchQueue.main.asyncAfter(deadline: .now() + detailTimeout) { [weak self] in
                     guard let self = self else { return }
                     self.finish(.timedOut, self.agreement.fields)
                 }
@@ -611,7 +626,8 @@ public final class CardScanner: UIViewController, AVCaptureVideoDataOutputSample
 
     #if targetEnvironment(simulator) && DEBUG
     private func fixture(_ index: Int) {
-        guard active, index < 9 else { return }
+        guard active else { return }
+        guard index < 9 else { finish(.timedOut); return }
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
         let image = UIGraphicsImageRenderer(size: CGSize(width: 960, height: 540), format: format).image { ctx in
