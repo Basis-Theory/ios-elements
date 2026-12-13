@@ -563,7 +563,8 @@ public final class CardScanner: UIViewController, AVCaptureVideoDataOutputSample
         #endif
     }
 
-    private func recognize(_ handler: VNImageRequestHandler, height: CGFloat, rotation: Int = 0) {
+    private func recognize(_ handler: VNImageRequestHandler, height: CGFloat, rotation: Int = 0,
+                           frameTime: Double = ProcessInfo.processInfo.systemUptime) {
         let request = VNRecognizeTextRequest()
         request.minimumTextHeight = 0.012
         request.usesLanguageCorrection = false
@@ -594,7 +595,7 @@ public final class CardScanner: UIViewController, AVCaptureVideoDataOutputSample
                 return
             }
             let before = self.agreement.fields
-            guard let stable = self.agreement.observe(current, at: ProcessInfo.processInfo.systemUptime) else {
+            guard let stable = self.agreement.observe(current, at: frameTime) else {
                 self.message.text = "Checking the number…"
                 return
             }
@@ -637,7 +638,9 @@ public final class CardScanner: UIViewController, AVCaptureVideoDataOutputSample
         if ProcessInfo.processInfo.arguments.contains("-holdScan") { return }
         guard let cg = image.cgImage else { finish(.failed); return }
         queue.asyncAfter(deadline: .now() + 0.25) { [weak self] in
-            self?.recognize(VNImageRequestHandler(cgImage: cg), height: 1)
+            // Synthetic playback has a fixed timeline even when Vision runs
+            // slower than real time on a shared simulator runner.
+            self?.recognize(VNImageRequestHandler(cgImage: cg), height: 1, frameTime: Double(index) * 0.37)
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) { self?.fixture(index + 1) }
         }
     }

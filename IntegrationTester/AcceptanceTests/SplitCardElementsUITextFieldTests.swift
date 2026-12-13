@@ -206,7 +206,7 @@ final class CardScanUITests: XCTestCase {
         app.launchArguments = dense ? ["-scanDemo", "-denseScan"] : ["-scanDemo"]
         app.launch()
         app.buttons[inline ? "Scan inline" : "Scan in popup"].tap()
-        XCTAssertTrue(app.staticTexts["Scan complete. Review the details."].waitForExistence(timeout: 15))
+        XCTAssertTrue(app.staticTexts["Scan complete. Review the details."].waitForExistence(timeout: 32))
         XCTAssertEqual(app.textFields["Card number"].value as? String, dense ? "4000 0000 0000 0002" : "4242 4242 4242 4242")
         XCTAssertEqual(app.textFields["MM/YY"].value as? String, dense ? "08/34" : "12/32")
         XCTAssertEqual(app.textFields["CVC"].value as? String, "123")

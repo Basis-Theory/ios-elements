@@ -16,10 +16,12 @@ final public class CardNumberUITextField: TextElementUITextField, CardElementPro
     private var rawBinInfo: BinInfo?
     private var binInfo: BinInfo?
     private var lastBinLookup: String?
+    private var scanGeneration = 0
     private(set) var hasScannedNumber = false
 
     func applyScannedNumber(_ number: String) {
         protectScanInput()
+        scanGeneration += 1
         hasScannedNumber = true
         lastBinLookup = nil
         clearBinInfo()
@@ -257,9 +259,10 @@ final public class CardNumberUITextField: TextElementUITextField, CardElementPro
 
         lastBinLookup = bin
 
+        let generation = scanGeneration
         BinLookup.getBinInfo(bin: bin, apiKey: BasisTheoryElements.apiKey) { [weak self] result, error in
             DispatchQueue.main.async {
-                guard self?.lastBinLookup == bin, self?.hasScannedNumber == false else { return }
+                guard self?.scanGeneration == generation else { return }
                 if let error = error {
                     self?.rawBinInfo = nil
                 } else {
