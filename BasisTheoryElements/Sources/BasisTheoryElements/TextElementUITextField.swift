@@ -90,7 +90,42 @@ public class TextElementUITextField: UITextField, InternalElementProtocol, Eleme
         ])
     }
     
+    // Keep scan-specific restrictions on this field through edits and new scans.
+    private(set) var scanProtected = false
+
+    func protectScanInput() {
+        guard !scanProtected else { return }
+        scanProtected = true
+        if rightView?.accessibilityIdentifier == "copy" { rightView = nil }
+        textDragInteraction?.isEnabled = false
+        NotificationCenter.default.addObserver(self, selector: #selector(clearScanValue),
+                                               name: UIApplication.didEnterBackgroundNotification, object: nil)
+    }
+
+    @objc private func clearScanValue() {
+        if !metadata.empty { text = "" }
+    }
+
+    public override func canPerformAction(_ action: Selector, withSender sender: Any?) -> Bool {
+        if scanProtected && action != #selector(paste(_:)) { return false }
+        return super.canPerformAction(action, withSender: sender)
+    }
+
+    public override func copy(_ sender: Any?) {
+        if !scanProtected { super.copy(sender) }
+    }
+
+    public override func cut(_ sender: Any?) {
+        if !scanProtected { super.cut(sender) }
+    }
+
+    public override var attributedText: NSAttributedString? {
+        get { scanProtected ? nil : super.attributedText }
+        set { super.attributedText = newValue }
+    }
+
     private func setupCopy() {
+        guard !scanProtected else { return }
         let padding = 4;
         let outerView = UIView(frame: CGRect(x: 0, y: 0, width: padding * 2 + 24, height: 24))
         outerView.contentMode = .scaleAspectFit
@@ -351,6 +386,7 @@ public class TextElementUITextField: UITextField, InternalElementProtocol, Eleme
     }
     
     @objc public func copyText() {
+        guard !scanProtected else { return }
         UIPasteboard.general.string = super.text
         
         let checkImage = UIImage(named: "check", in: getResourceBundle(), compatibleWith: nil)
@@ -393,6 +429,6 @@ public class TextElementUITextField: UITextField, InternalElementProtocol, Eleme
     }
     
     func getMaskedValue() -> String? {
-        return super.text
+        return scanProtected ? nil : super.text
     }
 }

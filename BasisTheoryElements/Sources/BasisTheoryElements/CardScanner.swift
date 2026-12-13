@@ -26,11 +26,13 @@ struct CardReading {
     static func parse(_ lines: [String], confirmed: String? = nil) -> CardReading? {
         let rows = lines.map { $0.uppercased().trimmingCharacters(in: .whitespacesAndNewlines) }
         let digits = rows.map { $0.filter { !$0.isWhitespace && $0 != "-" } }
+        // A long misread must not be treated as a detail-only view of the back.
+        let hasNumberLine = digits.contains { $0.count >= 12 && $0.allSatisfy(\.isNumber) }
         var numbers = Set(digits.filter(validNumber))
         for (a,b) in zip(digits, digits.dropFirst()) where (4...12).contains(a.count) && (4...12).contains(b.count) {
             if validNumber(a + b) { numbers.insert(a + b) }
         }
-        guard numbers.count <= 1, let number = numbers.first ?? confirmed,
+        guard !numbers.isEmpty || !hasNumberLine, numbers.count <= 1, let number = numbers.first ?? confirmed,
               let brand = CardBrand.getCardBrand(text: number).bestMatchCardBrand else { return nil }
         var dates = Set<String>(), codes = Set<String>()
         func addCode(_ code: String) {
@@ -106,9 +108,18 @@ enum ScanZoom {
     }
 }
 
+private final class ScanView: UIView {
+    var detached: (() -> Void)?
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        if window == nil { detached?() }
+    }
+}
+
 public final class CardScanner: UIViewController, AVCaptureVideoDataOutputSampleBufferDelegate {
     #if targetEnvironment(macCatalyst)
     // Accessed only by the serial capture queue. Never retain a frame for retries.
+    private let protectedPreview = AVSampleBufferDisplayLayer()
     private let renderer = CIContext(options: [.cacheIntermediates: false])
     private var turns: Int?
     private var manualRotation = false
@@ -141,7 +152,7 @@ public final class CardScanner: UIViewController, AVCaptureVideoDataOutputSample
         return result
     }
 
-    private func readMacFrame(_ buffer: CVPixelBuffer) {
+    private func readMacFrame(_ buffer: CVPixelBuffer, sample: CMSampleBuffer) {
         let raw = CIImage(cvPixelBuffer: buffer)
         let displayed = turns ?? (raw.extent.height > raw.extent.width ? 1 : 0)
         let orientations: [CGImagePropertyOrientation] = [.up, .right, .down, .left]
@@ -150,7 +161,15 @@ public final class CardScanner: UIViewController, AVCaptureVideoDataOutputSample
         if turns == nil { turns = displayed }
         DispatchQueue.main.async { [weak self] in
             guard let self = self, self.active else { return }
-            self.preview.image = UIImage(cgImage: image)
+            let layer = self.protectedPreview
+            if layer.status == .failed { layer.flush() }
+            guard layer.isReadyForMoreMediaData else { return }
+            layer.setAffineTransform(CGAffineTransform(rotationAngle: CGFloat(displayed) * .pi / 2))
+            let size = self.preview.bounds.size
+            let bounds = displayed.isMultiple(of: 2) ? size : CGSize(width: size.height, height: size.width)
+            layer.bounds = CGRect(origin: .zero, size: bounds)
+            layer.position = CGPoint(x: size.width / 2, y: size.height / 2)
+            layer.enqueue(sample)
         }
         // Probe alternate rotations without flipping the preview on missed frames.
         let offsets = [0, 0, 2, 0, 1, 0, 3]
@@ -202,6 +221,7 @@ public final class CardScanner: UIViewController, AVCaptureVideoDataOutputSample
     private var layer: AVCaptureVideoPreviewLayer?
     private var agreement = ScanAgreement()
     private var writing = false
+    private var replaced = false
     private var started = false
     private var embedded = false
     private var active = true
@@ -223,7 +243,15 @@ public final class CardScanner: UIViewController, AVCaptureVideoDataOutputSample
             return
         }
         let fields: [TextElementUITextField] = [number, expiry, cvc]
+        func available() -> Bool {
+            host.viewIfLoaded?.window != nil &&
+            !host.children.contains { $0 is CardScanner } &&
+            fields.allSatisfy { $0.isEnabled && !$0.readOnly } &&
+            (container == nil || (container?.window === host.view.window && container?.bounds.isEmpty == false))
+        }
+        guard available(), host.presentedViewController == nil else { completion(.unavailable, []); return }
         let start = {
+            guard available() else { completion(.unavailable, []); return }
             guard controls?.scanner == nil else { completion(.unavailable, []); return }
             let scanner = CardScanner()
             scanner.controls = controls
@@ -239,11 +267,24 @@ public final class CardScanner: UIViewController, AVCaptureVideoDataOutputSample
                 guard let scanner = scanner else { return }
                 scanner.writing = true
                 defer { scanner.writing = false }
-                number.text = reading.number
+                // Field changes synchronously notify the host. Invalidate stale
+                // details before exposing a replacement number to any subscriber.
+                if !scanner.replaced {
+                    scanner.replaced = true
+                    fields.forEach { $0.protectScanInput() }
+                    if !cvc.metadata.empty { cvc.text = "" }
+                    guard scanner.active else { return }
+                    if !expiry.metadata.empty { expiry.text = "" }
+                    guard scanner.active else { return }
+                    number.text = reading.number
+                }
+                guard scanner.active else { return }
                 expiry.text = reading.expiry ?? ""
+                guard scanner.active else { return }
                 cvc.text = reading.code ?? ""
+                guard scanner.active else { return }
                 let names = scanner.agreement.fields
-                if names.count == 3 && expiry.metadata.valid && cvc.metadata.valid {
+                if names.count == 3 && fields.allSatisfy({ $0.metadata.valid && $0.metadata.complete }) {
                     scanner.finish(.filled, names)
                 } else {
                     scanner.message.text = reading.expiry == nil ? "Show the expiry. Flip the same card if needed." : "Show the security code."
@@ -257,6 +298,7 @@ public final class CardScanner: UIViewController, AVCaptureVideoDataOutputSample
                 }).store(in: &scanner.subscriptions)
             }
             completion(.starting, [])
+            guard scanner.active else { return }
             if let target = container {
                 scanner.embedded = true
                 host.addChild(scanner)
@@ -274,6 +316,15 @@ public final class CardScanner: UIViewController, AVCaptureVideoDataOutputSample
         alert.addAction(UIAlertAction(title: "Cancel", style: .cancel) { _ in completion(.cancelled, []) })
         alert.addAction(UIAlertAction(title: "Replace", style: .destructive) { _ in start() })
         host.present(alert, animated: true)
+    }
+
+    public override func loadView() {
+        let root = ScanView()
+        root.detached = { [weak self] in
+            guard let self = self, self.embedded, self.active else { return }
+            self.finish(.cancelled)
+        }
+        view = root
     }
 
     public override func viewDidLoad() {
@@ -354,13 +405,13 @@ public final class CardScanner: UIViewController, AVCaptureVideoDataOutputSample
     private func startOnce() {
         guard active, !started else { return }
         started = true
-        report?(.scanning, [])
         DispatchQueue.main.asyncAfter(deadline: .now() + 20) { [weak self] in
             guard let self = self, self.agreement.number == nil else { return }
             self.finish(.timedOut)
         }
         #if targetEnvironment(simulator) && DEBUG
         observeBackground()
+        report?(.scanning, [])
         message.text = "Simulator • Synthetic frames\nReading with Apple Vision"
         fixture(0)
         #else
@@ -469,6 +520,9 @@ public final class CardScanner: UIViewController, AVCaptureVideoDataOutputSample
         output.setSampleBufferDelegate(self, queue: queue)
         session.addOutput(output)
         #if targetEnvironment(macCatalyst)
+        protectedPreview.videoGravity = .resizeAspect
+        protectedPreview.preventsCapture = true
+        preview.layer.addSublayer(protectedPreview)
         if let connection = output.connection(with: .video), connection.isVideoMirroringSupported {
             connection.automaticallyAdjustsVideoMirroring = false
             connection.isVideoMirrored = false
@@ -485,14 +539,25 @@ public final class CardScanner: UIViewController, AVCaptureVideoDataOutputSample
         updateOrientation()
         #endif
         guard active else { return }
-        queue.async { [session] in session.startRunning() }
+        NotificationCenter.default.addObserver(self, selector: #selector(cameraFailed),
+                                               name: .AVCaptureSessionRuntimeError, object: session)
+        NotificationCenter.default.addObserver(self, selector: #selector(cameraFailed),
+                                               name: .AVCaptureSessionWasInterrupted, object: session)
+        queue.async { [weak self, session] in
+            session.startRunning()
+            DispatchQueue.main.async { [weak self] in
+                guard let self = self, self.active else { return }
+                guard session.isRunning else { self.finish(.unavailable); return }
+                self.report?(.scanning, [])
+            }
+        }
     }
 
     public func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer,
                               from connection: AVCaptureConnection) {
         guard let buffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
         #if targetEnvironment(macCatalyst)
-        readMacFrame(buffer)
+        readMacFrame(buffer, sample: sampleBuffer)
         #else
         let height = min(1, CGFloat(CVPixelBufferGetWidth(buffer)) / CGFloat(CVPixelBufferGetHeight(buffer)) * 0.5625)
         recognize(VNImageRequestHandler(cvPixelBuffer: buffer), height: height)
@@ -579,15 +644,24 @@ public final class CardScanner: UIViewController, AVCaptureVideoDataOutputSample
     }
     #endif
 
+    @objc private nonisolated func cameraFailed() {
+        DispatchQueue.main.async { [weak self] in self?.finish(.unavailable) }
+    }
+
     @objc private func close() { finish(.cancelled) }
 
     private func finish(_ status: CardScanStatus, _ fields: [String] = [], after: (() -> Void)? = nil) {
         guard active else { return }
         active = false
+        NotificationCenter.default.removeObserver(self)
         controls?.scanner = nil
         controls = nil
         preview.isHidden = true
         preview.image = nil
+        #if targetEnvironment(macCatalyst)
+        protectedPreview.flushAndRemoveImage()
+        protectedPreview.removeFromSuperlayer()
+        #endif
         layer?.removeFromSuperlayer()
         queue.async { [session] in session.stopRunning() }
         commit = nil
@@ -601,8 +675,10 @@ public final class CardScanner: UIViewController, AVCaptureVideoDataOutputSample
             view.removeFromSuperview()
             removeFromParent()
             callback?(status, reported)
-        } else {
+        } else if presentingViewController != nil {
             dismiss(animated: true) { callback?(status, reported); after?() }
+        } else {
+            callback?(status, reported)
         }
     }
 }

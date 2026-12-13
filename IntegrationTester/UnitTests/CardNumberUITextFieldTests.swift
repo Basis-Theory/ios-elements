@@ -589,6 +589,63 @@ final class CardReadingTests: XCTestCase {
         XCTAssertNil(CardReading.parse(["4242424242424242", "123", "456"])?.code)
     }
 
+    @MainActor func testScanFieldsDoNotMirrorDigitsOrExposeClipboardActions() {
+        let number = CardNumberUITextField()
+        let mirror = TextElementUITextField()
+        mirror.setValueRef(element: number)
+        number.protectScanInput()
+        number.text = "4242424242424242"
+        XCTAssertTrue(number.metadata.valid)
+        XCTAssertNil(number.text)
+        XCTAssertNil(number.attributedText)
+        XCTAssertNil(number.cardMetadata.cardBin)
+        XCTAssertNil(number.cardMetadata.cardLast4)
+        XCTAssertTrue(mirror.metadata.empty)
+        XCTAssertFalse(number.canPerformAction(#selector(UIResponderStandardEditActions.copy(_:)), withSender: nil))
+        NotificationCenter.default.post(name: UIApplication.didEnterBackgroundNotification, object: nil)
+        XCTAssertTrue(number.metadata.empty)
+    }
+
+    func testUntrustedNumberDoesNotContributeDetailsToPreviousCard() {
+        let previous = "4242424242424242"
+        XCTAssertNil(CardReading.parse(["5555 5555 5555 4445", "09/34", "123"], confirmed: previous))
+        XCTAssertNil(CardReading.parse([previous, "5555555555554444", "09/34"], confirmed: previous))
+        XCTAssertEqual(CardReading.parse(["09/34", "123"], confirmed: previous)?.expiry, "09/34")
+    }
+
+    @MainActor func testDetachAndReentrantCancellationReleaseInlineScan() {
+        let window = UIWindow(frame: UIScreen.main.bounds)
+        let host = UIViewController()
+        window.rootViewController = host
+        window.isHidden = false
+        defer { window.isHidden = true }
+        let slot = UIView(frame: host.view.bounds)
+        host.view.addSubview(slot)
+        let controls = CardScanner.Controls()
+        let number = CardNumberUITextField()
+        let expiry = CardExpirationDateUITextField()
+        let code = CardVerificationCodeUITextField()
+        var statuses: [CardScanStatus] = []
+        func start(_ cancel: Bool) {
+            CardScanner.present(from: host, number: number, expiry: expiry, cvc: code,
+                                previewIn: slot, controls: controls) { status, _ in
+                statuses.append(status)
+                if cancel && status == .starting { controls.cancel() }
+            }
+        }
+        start(true)
+        XCTAssertEqual(statuses, [.starting, .cancelled])
+        XCTAssertTrue(host.children.isEmpty)
+        statuses.removeAll()
+        start(false)
+        start(false)
+        slot.removeFromSuperview()
+        XCTAssertEqual(statuses, [.starting, .scanning, .unavailable, .cancelled])
+        XCTAssertTrue(host.children.isEmpty)
+        XCTAssertTrue(slot.subviews.isEmpty)
+        XCTAssertFalse(number.scanProtected)
+    }
+
     func testAgreement() {
         var gate = ScanAgreement()
         let pan = CardReading.parse(["4000000000000002"])!
