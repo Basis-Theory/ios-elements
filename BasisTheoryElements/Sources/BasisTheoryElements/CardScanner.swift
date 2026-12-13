@@ -23,26 +23,24 @@ struct CardReading {
         }.isMultiple(of: 10)
     }
 
-    static func parse(_ lines: [String], confirmed: String? = nil) -> CardReading? {
+    static func parse(_ lines: [String]) -> CardReading? {
         let rows = lines.map { $0.uppercased().trimmingCharacters(in: .whitespacesAndNewlines) }
         let digits = rows.map { $0.filter { !$0.isWhitespace && $0 != "-" } }
-        // A long misread must not be treated as a detail-only view of the back.
-        let hasNumberLine = digits.contains { $0.count >= 12 && $0.allSatisfy(\.isNumber) }
         var numbers = Set(digits.filter(validNumber))
         for (a,b) in zip(digits, digits.dropFirst()) where (4...12).contains(a.count) && (4...12).contains(b.count) {
             if validNumber(a + b) { numbers.insert(a + b) }
         }
-        guard !numbers.isEmpty || !hasNumberLine, numbers.count <= 1, let number = numbers.first ?? confirmed,
+        guard numbers.count == 1, let number = numbers.first,
               let brand = CardBrand.getCardBrand(text: number).bestMatchCardBrand else { return nil }
         var dates = Set<String>(), codes = Set<String>()
-        func addCode(_ code: String) {
+        func addCode(_ code: String, labeled: Bool = false) {
             if code.count == brand.cvcMaskInput.count && code.allSatisfy({ $0.isASCII && $0.isNumber }) &&
-                !number.contains(code) { codes.insert(code) }
+                (labeled || !number.contains(code)) { codes.insert(code) }
         }
         for raw in rows {
             let row = raw.replacingOccurrences(of: #"^(?:EXP(?:IRES|IRY|IRATION)?(?: *DATE)?|(?:VALID |GOOD )?(?:THRU|THROUGH|UNTIL)|MM */ *YY(?:YY)?)[:. ]*"#, with: "", options: .regularExpression)
             let code = raw.replacingOccurrences(of: #"^(?:CV[VC]2?|CID|CSC|SECURITY *CODE|CARD *ID)[:. ]*"#, with: "", options: .regularExpression)
-            if row == raw { addCode(code) }
+            if row == raw { addCode(code, labeled: code != raw) }
             var date = row
             if row != raw && row.range(of: #"^[0-9]{2}(20)?[0-9]{2}$"#, options: .regularExpression) != nil {
                 date = String(row.prefix(2)) + "/" + row.dropFirst(2)
@@ -77,6 +75,7 @@ struct ScanAgreement {
         (number == nil ? [] : ["number"]) + (expiry == nil ? [] : ["expiry"]) + (code == nil ? [] : ["cvc"])
     }
     mutating func observe(_ row: CardReading, at now: Double) -> CardReading? {
+        if let number = number, number != row.number { return nil }
         if number == nil && (previous?.number != row.number || now - lastTime > 1.8) {
             priorDate = nil
             priorCode = nil
@@ -276,7 +275,7 @@ public final class CardScanner: UIViewController, AVCaptureVideoDataOutputSample
                     guard scanner.active else { return }
                     if !expiry.metadata.empty { expiry.text = "" }
                     guard scanner.active else { return }
-                    number.text = reading.number
+                    number.applyScannedNumber(reading.number)
                 }
                 guard scanner.active else { return }
                 expiry.text = reading.expiry ?? ""
@@ -287,7 +286,7 @@ public final class CardScanner: UIViewController, AVCaptureVideoDataOutputSample
                 if names.count == 3 && fields.allSatisfy({ $0.metadata.valid && $0.metadata.complete }) {
                     scanner.finish(.filled, names)
                 } else {
-                    scanner.message.text = reading.expiry == nil ? "Show the expiry. Flip the same card if needed." : "Show the security code."
+                    scanner.message.text = reading.expiry == nil ? "Show the number and expiry together." : "Show the number and security code together."
                     scanner.report?(.progress, names)
                 }
             }
@@ -589,7 +588,7 @@ public final class CardScanner: UIViewController, AVCaptureVideoDataOutputSample
         #endif
         DispatchQueue.main.async { [weak self] in
             guard let self = self, self.active,
-                  let current = CardReading.parse(lines, confirmed: self.agreement.number) else { return }
+                  let current = CardReading.parse(lines) else { return }
             if let number = self.agreement.number, current.number != number {
                 self.finish(.cancelled)
                 return

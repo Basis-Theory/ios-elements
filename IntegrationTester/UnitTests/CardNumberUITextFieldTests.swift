@@ -608,9 +608,24 @@ final class CardReadingTests: XCTestCase {
 
     func testUntrustedNumberDoesNotContributeDetailsToPreviousCard() {
         let previous = "4242424242424242"
-        XCTAssertNil(CardReading.parse(["5555 5555 5555 4445", "09/34", "123"], confirmed: previous))
-        XCTAssertNil(CardReading.parse([previous, "5555555555554444", "09/34"], confirmed: previous))
-        XCTAssertEqual(CardReading.parse(["09/34", "123"], confirmed: previous)?.expiry, "09/34")
+        XCTAssertNil(CardReading.parse(["5555 5555 5555 4445", "09/34", "123"]))
+        XCTAssertNil(CardReading.parse([previous, "5555555555554444", "09/34"]))
+        XCTAssertNil(CardReading.parse(["09/34", "123"]))
+        XCTAssertEqual(CardReading.parse([previous, "CVV 424"])?.code, "424")
+        XCTAssertNil(CardReading.parse([previous, "424"])?.code)
+    }
+
+    @MainActor func testBrandReplacementAndManualReset() {
+        let number = CardNumberUITextField()
+        number.text = "378282246310005"
+        number.applyScannedNumber("4242424242424242")
+        XCTAssertEqual(number.getValue(), "4242424242424242")
+        XCTAssertTrue(number.metadata.complete)
+        XCTAssertTrue(number.hasScannedNumber)
+        number.text = ""
+        number.text = "5555555555554444"
+        XCTAssertFalse(number.hasScannedNumber)
+        XCTAssertTrue(number.scanProtected)
     }
 
     @MainActor func testDetachAndReentrantCancellationReleaseInlineScan() {
@@ -651,7 +666,11 @@ final class CardReadingTests: XCTestCase {
         let pan = CardReading.parse(["4000000000000002"])!
         XCTAssertNil(gate.observe(pan, at: 0))
         XCTAssertNotNil(gate.observe(pan, at: 1))
-        let back = CardReading.parse(["08/34", "123"], confirmed: gate.number)!
+        let other = CardReading.parse(["5555555555554444", "08/34", "123"])!
+        XCTAssertNil(gate.observe(other, at: 1.1))
+        XCTAssertNil(gate.observe(other, at: 1.2))
+        XCTAssertEqual(gate.fields, ["number"])
+        let back = CardReading.parse([pan.number, "08/34", "123"])!
         XCTAssertNil(gate.observe(back, at: 2)?.code)
         XCTAssertEqual(gate.observe(back, at: 3)?.code, "123")
         XCTAssertEqual(gate.fields, ["number", "expiry", "cvc"])
