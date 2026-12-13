@@ -64,9 +64,6 @@ class SplitCardElementsViewController: UIViewController {
     override func viewDidLoad() {
         super.viewDidLoad()
 
-        let config = Configuration.getConfiguration()
-        BasisTheoryElements.apiKey = config.btApiKey ?? ""
-
         #if DEBUG
         if ProcessInfo.processInfo.arguments.contains("-scanDemo") {
             configureScanDemo()
@@ -74,6 +71,7 @@ class SplitCardElementsViewController: UIViewController {
         }
         #endif
 
+        BasisTheoryElements.apiKey = Configuration.getConfiguration().btApiKey ?? ""
         readOnlyTextField.setValueRef(element: cardNumberTextField)
 
         setStyles(textField: cardNumberTextField, placeholder: "Card Number")
@@ -142,6 +140,8 @@ class SplitCardElementsViewController: UIViewController {
 
     #if DEBUG
     private let scanStatus = UILabel()
+    private let previewSlot = UIView()
+    private var clearing: DispatchWorkItem?
 
     private func configureScanDemo() {
         BasisTheoryElements.basePath = "https://api.test.basistheory.com"
@@ -157,10 +157,10 @@ class SplitCardElementsViewController: UIViewController {
         scan.setTitle("Scan card", for: .normal)
         scan.addTarget(self, action: #selector(scanTestCard), for: .touchUpInside)
         let submit = UIButton(configuration: .tinted())
-        submit.setTitle("Create sandbox token", for: .normal)
-        submit.addTarget(self, action: #selector(submitTestCard), for: .touchUpInside)
+        submit.setTitle("Clear", for: .normal)
+        submit.addTarget(self, action: #selector(clearScan), for: .touchUpInside)
         scanStatus.numberOfLines = 0
-        scanStatus.text = "Synthetic cards only. Cover the security code before opening the camera."
+        scanStatus.text = "On-device scan. Review your fields and clear when finished."
         scanStatus.font = .systemFont(ofSize: 16)
         let stack = UIStackView(arrangedSubviews: [label, title])
         stack.axis = .vertical
@@ -188,39 +188,48 @@ class SplitCardElementsViewController: UIViewController {
             stack.addArrangedSubview(button)
         }
         stack.addArrangedSubview(scanStatus)
+        if ProcessInfo.processInfo.arguments.contains("-inlineScan") {
+            previewSlot.heightAnchor.constraint(equalToConstant: 318).isActive = true
+            stack.addArrangedSubview(previewSlot)
+        }
+        NotificationCenter.default.addObserver(self, selector: #selector(clearScan),
+                                               name: UIApplication.didEnterBackgroundNotification, object: nil)
     }
 
     @objc private func scanTestCard() {
-        scanStatus.text = "Looking for a test card…"
+        guard !children.contains(where: { $0 is CardScanner }) else { return }
+        scanStatus.text = "Looking for a card…"
         CardScanner.present(from: self, number: cardNumberTextField, expiry: expirationDateTextField,
-                            cvc: cvcTextField) { [weak self] status, fields in
+                            cvc: cvcTextField, previewIn: previewSlot.superview == nil ? nil : previewSlot) { [weak self] status, fields in
             let text: String
             switch status {
-            case .filled:
-                text = fields.contains("expiry") ? "Number and expiry filled. Enter the test CVC." : "Number filled. Enter the expiry and test CVC."
+            case .starting: text = "Starting camera…"
+            case .scanning: text = "Looking for the number…"
+            case .progress: text = "Captured " + fields.joined(separator: ", ") + ". Show remaining details."
+            case .filled: text = "Scan complete. Review the details."
             case .cancelled: text = "Scan cancelled. You can type the details."
-            case .denied: text = "Allow camera access in Settings or enter the test card manually."
-            case .unavailable: text = "Camera unavailable. Enter the test card manually."
-            case .timedOut: text = "Scan timed out. Try again with better lighting or type the test card."
-            case .failed: text = "Could not read this test card. Try again or type the details."
+            case .denied: text = "Allow camera access in Settings or enter the card manually."
+            case .unavailable: text = "Camera unavailable. Enter the card manually."
+            case .timedOut: text = "Scan timed out. Try again with better lighting or type the card."
+            case .failed: text = "Could not read this card. Try again or type the details."
+            }
+            if status == .filled || status == .timedOut || status == .progress {
+                self?.clearing?.cancel()
+                let clear = DispatchWorkItem { [weak self] in self?.clearScan() }
+                self?.clearing = clear
+                DispatchQueue.main.asyncAfter(deadline: .now() + 30, execute: clear)
             }
             self?.scanStatus.text = text
             UIAccessibility.post(notification: .announcement, argument: text)
         }
     }
 
-    @objc private func submitTestCard() {
-        guard let key = Configuration.getConfiguration().btApiKey, key.count > 30 else {
-            scanStatus.text = "Configure a sandbox public key in Env.plist."
-            return
-        }
-        let card: [String: Any] = ["number": cardNumberTextField!, "expiration_month": expirationDateTextField.month(),
-                                    "expiration_year": expirationDateTextField.year(), "cvc": cvcTextField!]
-        BasisTheoryElements.tokenize(body: ["type": "card", "data": card], apiKey: key) { [weak self] data, error in
-            DispatchQueue.main.async {
-                self?.scanStatus.text = error == nil && data != nil ? "Sandbox token created" : "Tokenization failed"
-            }
-        }
+    @objc private func clearScan() {
+        clearing?.cancel()
+        cardNumberTextField.text = ""
+        expirationDateTextField.text = ""
+        cvcTextField.text = ""
+        scanStatus.text = "Cleared."
     }
 
     override func viewDidAppear(_ animated: Bool) {

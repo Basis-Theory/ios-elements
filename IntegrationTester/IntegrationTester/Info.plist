@@ -3,7 +3,7 @@
 <plist version="1.0">
 <dict>
 	<key>NSCameraUsageDescription</key>
-	<string>Read a synthetic card number and expiry on this device. Cover the security code.</string>
+	<string>Read the card number, expiry and security code on this device to fill your card fields.</string>
 	<key>UIUserInterfaceStyle</key>
 	<string>Light</string>
 	<key>UIApplicationSceneManifest</key>

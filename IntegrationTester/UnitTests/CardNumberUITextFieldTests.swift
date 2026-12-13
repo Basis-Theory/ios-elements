@@ -572,7 +572,7 @@ final class CardReadingTests: XCTestCase {
     func testNormalizesOnlyOneUnambiguousDate() {
         let number = "4242 4242 4242 4242"
         XCTAssertEqual(CardReading.parse([number, "12/2032", "123"])?.expiry, "12/32")
-        for date in ["12/20", "13/32", "11/32 123", "123", "12/32 10/32"] {
+        for date in ["12/20", "13/32", "123", "12/32 10/32"] {
             let result = CardReading.parse([number, date])
             XCTAssertEqual(result?.number, "4242424242424242")
             XCTAssertNil(result?.expiry)
@@ -583,6 +583,20 @@ final class CardReadingTests: XCTestCase {
     func testRejectsMultipleOrUnrecognizedCards() {
         XCTAssertNil(CardReading.parse(["4242424242424242", "5555555555554444"]))
         XCTAssertNil(CardReading.parse(["4242424242424243"]))
-        XCTAssertNil(CardReading.parse(["42424242", "42424242"]))
+        XCTAssertEqual(CardReading.parse(["42424242", "42424242", "THRU08/34 123"])?.code, "123")
+        XCTAssertEqual(CardReading.parse(["4000 0000", "0000 0002", "VALID THRU 08-2034"])?.expiry, "08/34")
+        XCTAssertEqual(CardReading.parse(["378282246310005", "CID 1234"])?.code, "1234")
+        XCTAssertNil(CardReading.parse(["4242424242424242", "123", "456"])?.code)
+    }
+
+    func testAgreement() {
+        var gate = ScanAgreement()
+        let pan = CardReading.parse(["4000000000000002"])!
+        XCTAssertNil(gate.observe(pan, at: 0))
+        XCTAssertNotNil(gate.observe(pan, at: 1))
+        let back = CardReading.parse(["08/34", "123"], confirmed: gate.number)!
+        XCTAssertNil(gate.observe(back, at: 2)?.code)
+        XCTAssertEqual(gate.observe(back, at: 3)?.code, "123")
+        XCTAssertEqual(gate.fields, ["number", "expiry", "cvc"])
     }
 }

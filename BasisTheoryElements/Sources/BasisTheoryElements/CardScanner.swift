@@ -3,29 +3,95 @@ import Combine
 import UIKit
 import Vision
 
-// This experiment accepts synthetic fixtures only. Never pass recognized strings
-// to the presenting application, including on failure.
+// The host receives lifecycle and field names only, never OCR text or pixels.
 public enum CardScanStatus: String {
-    case filled, cancelled, denied, unavailable, failed, timedOut
+    case starting, scanning, progress, filled, cancelled, denied, unavailable, failed, timedOut
 }
 
 struct CardReading {
     let number: String
     let expiry: String?
+    let code: String?
 
-    static func parse(_ lines: [String]) -> CardReading? {
-        let rows = lines.map { $0.filter { !$0.isWhitespace && $0 != "-" } }
-        let numbers = rows.filter { $0.count >= 13 && $0.allSatisfy(\.isNumber) }
-        guard numbers.count == 1, let number = numbers.first,
-              ["4242424242424242", "5555555555554444", "378282246310005"].contains(number)
-        else { return nil }
-        let dates = rows.filter { $0.contains("/") }
-        guard dates.count == 1, let date = dates.first,
-              date.range(of: #"^(0[1-9]|1[0-2])/(20)?[0-9]{2}$"#, options: .regularExpression) != nil,
-              let month = Int(date.prefix(2)), let year = Int(date.suffix(2)),
-              let end = Calendar(identifier: .gregorian).date(from: DateComponents(year: 2000 + year, month: month + 1, day: 1)),
-              end > Date() else { return CardReading(number: number, expiry: nil) }
-        return CardReading(number: number, expiry: String(date.prefix(3) + date.suffix(2)))
+    static func validNumber(_ text: String) -> Bool {
+        guard (12...19).contains(text.count), text.allSatisfy({ $0.isASCII && $0.isNumber }),
+              CardBrand.getCardBrand(text: text).maskSatisfied else { return false }
+        return text.reversed().enumerated().reduce(0) { sum, pair in
+            let n = (pair.element.wholeNumberValue ?? 0) * (pair.offset.isMultiple(of: 2) ? 1 : 2)
+            return sum + (n > 9 ? n - 9 : n)
+        }.isMultiple(of: 10)
+    }
+
+    static func parse(_ lines: [String], confirmed: String? = nil) -> CardReading? {
+        let rows = lines.map { $0.uppercased().trimmingCharacters(in: .whitespacesAndNewlines) }
+        let digits = rows.map { $0.filter { !$0.isWhitespace && $0 != "-" } }
+        var numbers = Set(digits.filter(validNumber))
+        for (a,b) in zip(digits, digits.dropFirst()) where (4...12).contains(a.count) && (4...12).contains(b.count) {
+            if validNumber(a + b) { numbers.insert(a + b) }
+        }
+        guard numbers.count <= 1, let number = numbers.first ?? confirmed,
+              let brand = CardBrand.getCardBrand(text: number).bestMatchCardBrand else { return nil }
+        var dates = Set<String>(), codes = Set<String>()
+        func addCode(_ code: String) {
+            if code.count == brand.cvcMaskInput.count && code.allSatisfy({ $0.isASCII && $0.isNumber }) &&
+                !number.contains(code) { codes.insert(code) }
+        }
+        for raw in rows {
+            let row = raw.replacingOccurrences(of: #"^(?:EXP(?:IRES|IRY|IRATION)?(?: *DATE)?|(?:VALID |GOOD )?(?:THRU|THROUGH|UNTIL)|MM */ *YY(?:YY)?)[:. ]*"#, with: "", options: .regularExpression)
+            let code = raw.replacingOccurrences(of: #"^(?:CV[VC]2?|CID|CSC|SECURITY *CODE|CARD *ID)[:. ]*"#, with: "", options: .regularExpression)
+            if row == raw { addCode(code) }
+            var date = row
+            if row != raw && row.range(of: #"^[0-9]{2}(20)?[0-9]{2}$"#, options: .regularExpression) != nil {
+                date = String(row.prefix(2)) + "/" + row.dropFirst(2)
+            }
+            if let suffix = date.range(of: #" +[0-9]{3,4}$"#, options: .regularExpression),
+               date[..<suffix.lowerBound].contains("/") && !date[..<suffix.lowerBound].hasSuffix("/") {
+                addCode(String(date[suffix]).trimmingCharacters(in: .whitespaces))
+                date = String(date[..<suffix.lowerBound])
+            }
+            guard date.range(of: #"^(?:[0-9]{1,2} *[/ .-] *(?:20)?[0-9]{2}|20[0-9]{2} *[/.-] *[0-9]{1,2})$"#, options: .regularExpression) != nil else { continue }
+            var parts = date.split { !$0.isNumber }
+            if parts[0].count == 4 { parts.reverse() }
+            guard let month = Int(parts[0]), (1...12).contains(month), let year = Int(parts[1].suffix(2)),
+                  let end = Calendar(identifier: .gregorian).date(from: DateComponents(year: 2000 + year, month: month + 1, day: 1)),
+                  end > Date() else { continue }
+            dates.insert(String(format: "%02d/%02d", month, year))
+        }
+        return CardReading(number: number, expiry: dates.count == 1 ? dates.first : nil,
+                           code: codes.count == 1 ? codes.first : nil)
+    }
+}
+
+struct ScanAgreement {
+    var number: String?
+    var expiry: String?
+    var code: String?
+    private var previous: CardReading?
+    private var lastTime = 0.0
+    private var dateTime = 0.0, codeTime = 0.0
+    private var priorDate: String?, priorCode: String?
+    var fields: [String] {
+        (number == nil ? [] : ["number"]) + (expiry == nil ? [] : ["expiry"]) + (code == nil ? [] : ["cvc"])
+    }
+    mutating func observe(_ row: CardReading, at now: Double) -> CardReading? {
+        if number == nil && (previous?.number != row.number || now - lastTime > 1.8) {
+            priorDate = nil
+            priorCode = nil
+        } else if row.number == previous?.number { number = row.number }
+        previous = row
+        lastTime = now
+        if let date = row.expiry {
+            if number != nil && priorDate == date && now - dateTime <= 1.8 { expiry = date }
+            priorDate = date
+            dateTime = now
+        }
+        if let candidate = row.code {
+            if number != nil && priorCode == candidate && now - codeTime <= 1.8 { code = candidate }
+            priorCode = candidate
+            codeTime = now
+        }
+        guard let pan = number else { return nil }
+        return CardReading(number: pan, expiry: expiry, code: code)
     }
 }
 
@@ -35,7 +101,10 @@ public final class CardScanner: UIViewController, AVCaptureVideoDataOutputSample
     private let preview = UIImageView()
     private let message = UILabel()
     private var layer: AVCaptureVideoPreviewLayer?
-    private var previous: CardReading?
+    private var agreement = ScanAgreement()
+    private var writing = false
+    private var started = false
+    private var embedded = false
     private var active = true
     private var subscriptions = Set<AnyCancellable>()
     private var commit: ((CardReading) -> Void)?
@@ -43,7 +112,12 @@ public final class CardScanner: UIViewController, AVCaptureVideoDataOutputSample
 
     public static func present(from host: UIViewController, number: CardNumberUITextField,
                                expiry: CardExpirationDateUITextField, cvc: CardVerificationCodeUITextField,
+                               previewIn container: UIView? = nil,
                                completion: @escaping (CardScanStatus, [String]) -> Void) {
+        if let target = container, target.window == nil || target.bounds.isEmpty {
+            completion(.unavailable, [])
+            return
+        }
         let fields: [TextElementUITextField] = [number, expiry, cvc]
         let start = {
             let scanner = CardScanner()
@@ -55,22 +129,38 @@ public final class CardScanner: UIViewController, AVCaptureVideoDataOutputSample
                     scanner?.finish(.failed)
                     return
                 }
-                scanner?.subscriptions.removeAll()
-                cvc.text = ""
-                expiry.text = reading.expiry ?? ""
+                guard let scanner = scanner else { return }
+                scanner.writing = true
+                defer { scanner.writing = false }
                 number.text = reading.number
-                let dated = reading.expiry != nil && expiry.metadata.valid
-                scanner?.finish(.filled, dated ? ["number", "expiry"] : ["number"]) {
-                    (dated ? cvc as UITextField : expiry as UITextField).becomeFirstResponder()
+                expiry.text = reading.expiry ?? ""
+                cvc.text = reading.code ?? ""
+                let names = scanner.agreement.fields
+                if names.count == 3 && expiry.metadata.valid && cvc.metadata.valid {
+                    scanner.finish(.filled, names)
+                } else {
+                    scanner.message.text = reading.expiry == nil ? "Show the expiry. Flip the same card if needed." : "Show the security code."
+                    scanner.report?(.progress, names)
                 }
             }
             host.view.endEditing(true)
             for field in fields {
                 field.subject.sink(receiveCompletion: { _ in }, receiveValue: { [weak scanner] event in
-                    if event.type == "textChange" { scanner?.finish(.cancelled) }
+                    if event.type == "textChange" && scanner?.writing == false { scanner?.finish(.cancelled) }
                 }).store(in: &scanner.subscriptions)
             }
-            host.present(scanner, animated: true)
+            completion(.starting, [])
+            if let target = container {
+                scanner.embedded = true
+                host.addChild(scanner)
+                scanner.view.frame = target.bounds
+                scanner.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+                target.addSubview(scanner.view)
+                scanner.didMove(toParent: host)
+                scanner.startOnce()
+            } else {
+                host.present(scanner, animated: true)
+            }
         }
         if fields.allSatisfy({ $0.metadata.empty }) { start(); return }
         let alert = UIAlertController(title: "Replace card?", message: "A successful scan clears the old expiry and security code.", preferredStyle: .alert)
@@ -84,11 +174,11 @@ public final class CardScanner: UIViewController, AVCaptureVideoDataOutputSample
         view.backgroundColor = UIColor(red: 0.05, green: 0.12, blue: 0.16, alpha: 1)
         let title = UILabel()
         title.font = .boldSystemFont(ofSize: 29)
-        title.text = "Scan test card"
+        title.text = "Scan card"
         title.textColor = .white
         message.numberOfLines = 0
         message.textColor = .white
-        message.text = "Keep the number and expiry in view. Cover the security code."
+        message.text = "Show the card number, expiry and security code."
         let cancel = UIButton(type: .system)
         cancel.setTitle("Cancel and type", for: .normal)
         cancel.tintColor = .systemMint
@@ -100,8 +190,7 @@ public final class CardScanner: UIViewController, AVCaptureVideoDataOutputSample
         view.addSubview(stack)
         preview.layer.cornerRadius = 16
         preview.clipsToBounds = true
-        preview.layer.borderWidth = 2
-        preview.layer.borderColor = UIColor.systemMint.cgColor
+        title.isHidden = embedded
         let width = stack.widthAnchor.constraint(equalTo: view.safeAreaLayoutGuide.widthAnchor, constant: -40)
         width.priority = .defaultHigh
         width.isActive = true
@@ -120,9 +209,24 @@ public final class CardScanner: UIViewController, AVCaptureVideoDataOutputSample
         updateOrientation()
     }
 
+    public override func viewDidDisappear(_ animated: Bool) {
+        super.viewDidDisappear(animated)
+        if active { finish(.cancelled) }
+    }
+
     public override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
-        DispatchQueue.main.asyncAfter(deadline: .now() + 20) { [weak self] in self?.finish(.timedOut) }
+        startOnce()
+    }
+
+    private func startOnce() {
+        guard active, !started else { return }
+        started = true
+        report?(.scanning, [])
+        DispatchQueue.main.asyncAfter(deadline: .now() + 20) { [weak self] in
+            guard let self = self, self.agreement.number == nil else { return }
+            self.finish(.timedOut)
+        }
         #if targetEnvironment(simulator) && DEBUG
         observeBackground()
         message.text = "Simulator • Synthetic frames\nReading with Apple Vision"
@@ -183,6 +287,7 @@ public final class CardScanner: UIViewController, AVCaptureVideoDataOutputSample
 
     private func recognize(_ handler: VNImageRequestHandler, height: CGFloat) {
         let request = VNRecognizeTextRequest()
+        request.minimumTextHeight = 0.012
         request.usesLanguageCorrection = false
         request.recognitionLevel = .accurate
         request.regionOfInterest = CGRect(x: 0, y: (1-height)/2, width: 1, height: height)
@@ -192,36 +297,58 @@ public final class CardScanner: UIViewController, AVCaptureVideoDataOutputSample
         }
         let lines = (request.results ?? []).compactMap { $0.topCandidates(1).first }
             .filter { $0.confidence >= 0.6 }.map(\.string)
-        let current = CardReading.parse(lines)
         DispatchQueue.main.async { [weak self] in
-            guard let self = self, self.active else { return }
-            if let current = current, current.number == self.previous?.number {
-                self.commit?(CardReading(number: current.number, expiry: current.expiry == self.previous?.expiry ? current.expiry : nil))
-            } else {
-                self.previous = current
-                self.message.text = current == nil ? "Move closer and reduce glare." : "Hold steady for a second reading."
+            guard let self = self, self.active,
+                  let current = CardReading.parse(lines, confirmed: self.agreement.number) else { return }
+            if let number = self.agreement.number, current.number != number {
+                self.finish(.cancelled)
+                return
             }
+            let before = self.agreement.fields
+            guard let stable = self.agreement.observe(current, at: ProcessInfo.processInfo.systemUptime) else {
+                self.message.text = "Checking the number…"
+                return
+            }
+            if before.isEmpty {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 10) { [weak self] in
+                    guard let self = self else { return }
+                    self.finish(.timedOut, self.agreement.fields)
+                }
+            }
+            if before != self.agreement.fields { self.commit?(stable) }
         }
     }
 
     #if targetEnvironment(simulator) && DEBUG
     private func fixture(_ index: Int) {
-        guard active, index < 5 else { return }
+        guard active, index < 9 else { return }
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
         let image = UIGraphicsImageRenderer(size: CGSize(width: 960, height: 540), format: format).image { ctx in
+            if ProcessInfo.processInfo.arguments.contains("-denseScan") {
+                UIColor(red: 0.16, green: 0.15, blue: 0.32, alpha: 1).setFill()
+                ctx.fill(CGRect(x: 0, y: 0, width: 960, height: 540))
+                for (text, x, y, size) in [("TEST CARD", 96, 64, 30), ("4000 0000", 96, 136, 52),
+                                           ("0000 0002", 96, 204, 52), ("VALID", 96, 284, 18),
+                                           ("THRU", 96, 306, 18), ("08/34", 156, 284, 36),
+                                           ("123", 474, 284, 36), ("REWARDS  XY987654", 96, 350, 24)] {
+                    (text as NSString).draw(at: CGPoint(x: x + index, y: y), withAttributes: [
+                        .font: UIFont.boldSystemFont(ofSize: CGFloat(size)), .foregroundColor: UIColor.white])
+                }
+                return
+            }
             UIColor.white.setFill()
             ctx.fill(CGRect(x: 0, y: 0, width: 960, height: 540))
-            for (text, y) in [("TEST CARD", 66), ("4242 4242 4242 4242", 216), ("12/32", 344)] {
+            for (text, y) in [("TEST CARD", 66), ("4242 4242 4242 4242", 216), ("12/32", 316), ("123", 416)] {
                 (text as NSString).draw(at: CGPoint(x: 60 + index, y: y), withAttributes: [
                     .font: UIFont.monospacedSystemFont(ofSize: 60, weight: .regular), .foregroundColor: UIColor.black])
             }
         }
         preview.image = image
         guard let cg = image.cgImage else { finish(.failed); return }
-        queue.asyncAfter(deadline: .now() + 0.85) { [weak self] in
+        queue.asyncAfter(deadline: .now() + 0.25) { [weak self] in
             self?.recognize(VNImageRequestHandler(cgImage: cg), height: 1)
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { self?.fixture(index + 1) }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) { self?.fixture(index + 1) }
         }
     }
     #endif
@@ -235,11 +362,19 @@ public final class CardScanner: UIViewController, AVCaptureVideoDataOutputSample
         preview.image = nil
         layer?.removeFromSuperlayer()
         queue.async { [session] in session.stopRunning() }
-        previous = nil
         commit = nil
         subscriptions.removeAll()
+        let reported = fields.isEmpty ? agreement.fields : fields
+        agreement = ScanAgreement()
         let callback = report
         report = nil
-        dismiss(animated: true) { callback?(status, fields); after?() }
+        if embedded {
+            willMove(toParent: nil)
+            view.removeFromSuperview()
+            removeFromParent()
+            callback?(status, reported)
+        } else {
+            dismiss(animated: true) { callback?(status, reported); after?() }
+        }
     }
 }

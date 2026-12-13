@@ -182,16 +182,20 @@ final class SplitCardElementsIntegrationTesterUITests: XCTestCase {
 
 #if targetEnvironment(simulator)
 final class CardScanUITests: XCTestCase {
-    func testSyntheticFrames() {
+    func testSyntheticFrames() { exercise(false) }
+    func testInline() { exercise(true, inline: true) }
+    func testDenseWrappedCard() { exercise(true) }
+
+    private func exercise(_ dense: Bool, inline: Bool = false) {
         let app = XCUIApplication()
-        app.launchArguments = ["-scanDemo"]
+        app.launchArguments = dense ? ["-scanDemo", "-denseScan"] : ["-scanDemo"]
+        if inline { app.launchArguments.append("-inlineScan") }
         app.launch()
         app.buttons["Scan card"].tap()
-        XCTAssertTrue(app.staticTexts["Number and expiry filled. Enter the test CVC."].waitForExistence(timeout: 15))
-        XCTAssertEqual(app.textFields["Card number"].value as? String, "4242 4242 4242 4242")
-        XCTAssertEqual(app.textFields["MM/YY"].value as? String, "12/32")
-        app.textFields["CVC"].tap()
-        app.textFields["CVC"].typeText("123")
+        XCTAssertTrue(app.staticTexts["Scan complete. Review the details."].waitForExistence(timeout: 15))
+        XCTAssertEqual(app.textFields["Card number"].value as? String, dense ? "4000 0000 0000 0002" : "4242 4242 4242 4242")
+        XCTAssertEqual(app.textFields["MM/YY"].value as? String, dense ? "08/34" : "12/32")
+        XCTAssertEqual(app.textFields["CVC"].value as? String, "123")
     }
 }
 #endif

@@ -1,12 +1,24 @@
-# Card scanning experiment
+# Card scanning review
 
-Use synthetic test cards only. The library remains on iOS 15. The IntegrationTester host targets 15.6 or newer.
+Build the IntegrationTester project in Debug with Xcode and select the **CardScan** scheme. Copy IntegrationTester/Env.plist.example to IntegrationTester/Env.plist if it is absent. No key or submission is needed. The sample disables BIN lookup, clears after 30 seconds and clears on backgrounding. Use synthetic cards during review.
 
-1. Copy IntegrationTester/Env.plist.example to IntegrationTester/Env.plist if absent. The placeholders are enough for scanning. For a test submission replace only btApiKey with a public sandbox key with token creation permission. Never distribute a configured app.
-2. Open IntegrationTester/IntegrationTester.xcodeproj and select the IntegrationTester scheme, Debug. Add the launch argument `-scanDemo` in Edit Scheme → Run → Arguments. The existing split-card scene opens with BIN lookup and diagnostic logging disabled for this demo.
-3. In the simulator, tap Scan card. Debug simulator builds render shifted synthetic frames directly into the same Vision recognition path. Add `-replayScan` to start automatically after two seconds. On a physical iPhone the SDK asks for rear camera video. Hold the phone upright and center a printed test card with one number row and one expiry row. Cover any security code first.
-4. Try cancelling, backgrounding, changing cards and denying permission. The original fields should survive. After two matching reads check the number and date, type a test CVC and submit explicitly. The button uses the existing tokenization API against the test environment. Remove the launch arguments to restore the ordinary sample.
+- Simulator builds use Apple Vision on generated images. The scheme selects a dark card with two number rows and a stacked date label. Disable -denseScan for a simple card. Enable -inlineScan for the embedded scanner or -replayScan for an automatic start.
+- On a physical iPhone, sign IntegrationTester with your development team and select the phone as the destination. Add NSCameraUsageDescription in integrating apps. The request starts only after a tap. The preview uses the back camera and adjusts to rotation.
+- The library targets iOS 15. IntegrationTester requires 15.6 or later. Run UnitTests/CardReadingTests and AcceptanceTests/CardScanUITests using the IntegrationTester scheme on a simulator.
 
-Only three synthetic numbers are eligible. No name or CVC extraction. The SDK uses the accurate Vision mode with language correction off. The live path limits recognition to the central preview and discards late frames. The simulator path uses synthetic images, so it does not establish sensor quality, thermal behavior or permission handling. No gallery, upload API or model download.
+## Integration
 
-The host shares process memory. The app must exclude the entire flow from replay and capture. A crop cannot prevent exposure to the sensor, and ARC does not guarantee memory erasure. Ordinary field events occur in sequence. Two aligned frames cannot prove a printed date belongs to a particular card. Before any real-card use, review lifecycle handling, telemetry, snapshots, accessibility, same-side code exposure and assessor requirements.
+Call on the main thread from a user action. Omit previewIn for full screen. Supply an attached, laid-out UIView for an SDK child controller containing a landscape preview, status and cancel button. Reserve width × 9/16 plus about 120 points for controls. Keep the container mounted until the terminal callback.
+
+```swift
+CardScanner.present(from: self, number: number, expiry: expiry, cvc: cvc,
+                    previewIn: cameraSlot) { [weak self] status, fields in
+    self?.updateScanStatus(status, fields)
+}
+```
+
+This is a multi-event callback. Expect starting, scanning, progress and one terminal status of filled, cancelled, denied, unavailable, failed or timedOut. The only scan metadata is field names (number, expiry, cvc). Continue to use normal Elements change events for validation. Keep submission separate and require review. Speech and UI messages should use field names only.
+
+Vision runs locally with language correction off. The visible central crop is searched for complete or adjacent number rows, labelled or separated dates and brand-sized codes. Each field requires two matching readings within 1.8 seconds. The first phase lasts up to 20 seconds, followed by up to 10 seconds for missing details. Flip the same card if necessary. Confirmed fields may remain after partial capture. An edit interrupts recognition. A replacement clears old dependent values when the new number is confirmed.
+
+The SDK emits no raw scan result. UIKit shares the host process and does not provide browser origin isolation. Do not log fields, capture UI, record sessions or attach production payment credentials. Review app switcher protection and privacy controls before release. Vision segmentation differs from Web OCR. Multiple cards, glare, embossed print or nearby unrelated digits can cause incorrect matches. The simulator cannot establish physical camera quality.
