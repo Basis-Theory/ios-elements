@@ -20,7 +20,7 @@ Card scanning ships as a separate product, `BasisTheoryElementsScan`, so apps th
 
 Then `import BasisTheoryElementsScan` where you call `CardScanner`. Beta versions are never picked by `from:` or `upToNextMinor` ranges. The scanner API can change between betas.
 
-Maintainers publish a beta by running the **Publish Beta** workflow from a feature branch with a `beta.N` identifier and a bump (minor by default). It commits the version on that branch and tags it, for example `6.1.0-beta.1`. It does not change `master`, the changelog or stable releases.
+Maintainers publish a beta by running the **Publish Beta** workflow on `master`, naming this branch and a `beta.N` identifier (see [CONTRIBUTING.md](CONTRIBUTING.md#publishing-a-beta)). The version comes from the branch's commits, and the tag, for example `6.1.0-beta.1`, sits on a commit only the tag reaches, so the branch, `master`, the changelog and stable releases do not change.
 
 ## Integration
 
