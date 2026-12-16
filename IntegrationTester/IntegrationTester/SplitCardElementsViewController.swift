@@ -297,8 +297,9 @@ class SplitCardElementsViewController: UIViewController {
             case .partial:
                 let labels = ["number": "number", "expiry": "expiry date", "cvc": "security code"]
                 let missing = ["number", "expiry", "cvc"].filter { !fields.contains($0) }.compactMap { labels[$0] }
-                text = "Captured " + fields.compactMap { labels[$0] }.joined(separator: " and ") + ". " +
-                    (missing.isEmpty ? "Review the details." : "Enter the " + missing.joined(separator: " and ") + ".")
+                let captured = fields.compactMap { labels[$0] }.joined(separator: " and ")
+                let next = missing.isEmpty ? "Review the details." : "Enter the \(missing.joined(separator: " and "))."
+                text = "Captured \(captured). \(next)"
             case .cancelled: text = "Scan cancelled. You can type the details."
             case .denied: text = "Allow camera access in Settings or enter the card manually."
             case .unavailable: text = "Camera unavailable. Enter the card manually."
