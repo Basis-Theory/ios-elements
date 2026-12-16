@@ -201,6 +201,46 @@ final class CardScanUITests: XCTestCase {
     func testInline() { exercise(true, inline: true) }
     func testDenseWrappedCard() { exercise(true) }
 
+    func testFixtureWithAllFieldsFills() {
+        expectFixture("full", status: "Scan complete. Review the details.", number: "4242 4242 4242 4242")
+    }
+
+    func testFixtureWithoutCodeIsPartial() {
+        expectFixture("no-cvv", status: "Captured number and expiry date. Enter the security code.",
+                      number: "4242 4242 4242 4242")
+    }
+
+    func testFixtureWithoutExpiryIsPartial() {
+        expectFixture("no-expiry", status: "Captured number and security code. Enter the expiry date.",
+                      number: "4242 4242 4242 4242")
+    }
+
+    func testFixtureWithNumberOnlyIsPartial() {
+        expectFixture("number-only", status: "Captured number. Enter the expiry date and security code.",
+                      number: "4242 4242 4242 4242")
+    }
+
+    func testFixtureWithoutNumberTimesOut() {
+        expectFixture("no-number", status: "Scan timed out. Try again with better lighting or type the card.", number: nil)
+    }
+
+    private func expectFixture(_ variant: String, status expected: String, number: String?) {
+        let app = XCUIApplication()
+        app.launchArguments = ["-scanDemo", "-scanFixture", variant]
+        app.launch()
+        app.buttons["Scan in popup"].tap()
+        let status = app.staticTexts["scan-status"]
+        let done = NSPredicate(format: "label == %@", expected)
+        let result = XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: done, object: status)], timeout: 120)
+        guard result == .completed else {
+            XCTFail("Expected '\(expected)' for \(variant). Status was \(status.exists ? status.label : "Scanner still presented")")
+            return
+        }
+        if let number = number {
+            XCTAssertEqual(app.textFields["Card number"].value as? String, number)
+        }
+    }
+
     private func exercise(_ dense: Bool, inline: Bool = false) {
         let app = XCUIApplication()
         app.launchArguments = dense ? ["-scanDemo", "-denseScan"] : ["-scanDemo"]
