@@ -30,6 +30,8 @@ swift test           # Unit tests (SPM — but see note below)
 
 Automated on push to `master`. CI cuts the version tag, then writes the `BasisTheoryElements.swift` version and CHANGELOG back to `master`. No CocoaPods publish.
 
+A beta of a branch is published by hand: run the **Publish Beta** workflow on `master`, name the branch and a prerelease identifier such as `beta.1`. It tags `<derived version>-<identifier>` (for example `6.1.0-beta.1`) on a commit only the tag reaches, so the branch, `master`, the CHANGELOG and the next stable release do not change. See [CONTRIBUTING.md](CONTRIBUTING.md#publishing-a-beta).
+
 ## Docs
 
 - [iOS Elements SDK](https://developers.basistheory.com/docs/sdks/mobile/ios/)

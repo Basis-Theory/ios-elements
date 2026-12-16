@@ -1,0 +1,136 @@
+name: Publish Beta
+run-name: "Beta of ${{ inputs.branch }} (${{ inputs.prerelease }})"
+
+# A beta of a branch that customers can pin with Swift Package Manager before the
+# stable release: the version the branch's commits derive, with a prerelease
+# identifier, as an annotated tag. The version constant is written on a commit
+# that only the tag reaches, so the branch, master, the changelog and the next
+# stable release are exactly as they were. Run it on master (the TAG environment
+# deploys from master only) and name the branch to tag.
+on:
+  workflow_dispatch:
+    inputs:
+      branch:
+        description: "Branch to publish a beta of"
+        required: true
+        type: string
+      prerelease:
+        description: "Prerelease identifier appended to the derived version, e.g. beta.1 makes 6.1.0-beta.1"
+        required: true
+        default: beta.1
+        type: string
+
+concurrency:
+  group: publish-beta
+  cancel-in-progress: false
+
+jobs:
+  publish-beta:
+    name: Beta
+    runs-on: ubuntu-latest
+    environment: TAG
+    permissions:
+      contents: read # the tag is pushed with the tag app, the only actor allowed to create tags
+    steps:
+      - name: Validate input
+        env:
+          BRANCH: ${{ inputs.branch }}
+          PRERELEASE: ${{ inputs.prerelease }}
+        run: |
+          if [[ "$GITHUB_REF_NAME" != "master" ]]; then
+            echo "::error::run this workflow on master and name the branch to tag"
+            exit 1
+          fi
+          if [[ "$BRANCH" == "master" ]]; then
+            echo "::error::a beta is a build of a branch; master releases on push"
+            exit 1
+          fi
+          if [[ ! "$PRERELEASE" =~ ^[a-z]+\.[0-9]+$ ]]; then
+            echo "::error::'$PRERELEASE' is not a prerelease identifier (expected e.g. beta.1)"
+            exit 1
+          fi
+
+      - name: Mint tag-app token
+        id: tag-token
+        uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1 # v3
+        with:
+          app-id: ${{ vars.GH_TAG_APP_ID }}
+          private-key: ${{ secrets.GH_APP_TAG_KEY }}
+
+      - name: Checkout the branch
+        uses: actions/checkout@f43a0e5ff2bd294095638e18286ca9a3d1956744 # v3
+        with:
+          ref: ${{ inputs.branch }}
+          fetch-depth: 0 # the derivation reads commits back to the last release
+          token: ${{ steps.tag-token.outputs.token }}
+
+      - name: Read the branch head
+        id: head
+        run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+      # The same action and rules as release.yml, so the beta is named what the
+      # stable release of this branch would be named. Nothing is tagged here.
+      - name: Derive the base version
+        id: derived
+        uses: mathieudutour/github-tag-action@d745f2e74aaf1ee82e747b181f7a0967978abee0 # v6.0
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          default_bump: false
+          tag_prefix: ""
+          commit_sha: ${{ steps.head.outputs.sha }}
+          fetch_all_tags: true
+          dry_run: true
+
+      - name: Name the beta
+        id: version
+        env:
+          BRANCH: ${{ inputs.branch }}
+          PRERELEASE: ${{ inputs.prerelease }}
+          BASE: ${{ steps.derived.outputs.new_version }}
+          RELEASE_TYPE: ${{ steps.derived.outputs.release_type }}
+          PREVIOUS: ${{ steps.derived.outputs.previous_tag }}
+          SHA: ${{ steps.head.outputs.sha }}
+        run: |
+          if [[ -z "$RELEASE_TYPE" ]]; then
+            echo "::error::nothing to publish as a beta: $BRANCH has no release-worthy commits since $PREVIOUS"
+            exit 1
+          fi
+          version="${BASE}-${PRERELEASE}"
+          if git ls-remote --exit-code --tags origin "refs/tags/${version}" >/dev/null; then
+            echo "::error::$version is already tagged; use the next identifier"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "Beta $version of $BRANCH at $SHA"
+
+      - name: Tag the beta
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          git config --local user.email "platform@basistheory.com"
+          git config --local user.name "github-actions[bot]"
+          sed -i "s/\(public static let version = \)\"[^\"]*\"/\1\"${VERSION}\"/" BasisTheoryElements/Sources/BasisTheoryElements/BasisTheoryElements.swift
+          grep -q "public static let version = \"${VERSION}\"" BasisTheoryElements/Sources/BasisTheoryElements/BasisTheoryElements.swift
+          git commit -am "chore(release): ${VERSION}"
+          git tag -a "$VERSION" -m "$VERSION"
+          git push origin "refs/tags/${VERSION}"
+
+      - name: Verify the tag
+        env:
+          BRANCH: ${{ inputs.branch }}
+          SHA: ${{ steps.head.outputs.sha }}
+          VERSION: ${{ steps.version.outputs.version }}
+          CHANGELOG: ${{ steps.derived.outputs.changelog }}
+        run: |
+          git ls-remote --exit-code --tags origin "refs/tags/${VERSION}"
+          {
+            echo "## ${VERSION}"
+            echo
+            echo "Beta of \`${BRANCH}\` at ${SHA}. Pin it with Swift Package Manager:"
+            echo
+            echo '```swift'
+            echo ".package(url: \"https://github.com/Basis-Theory/ios-elements\", exact: \"${VERSION}\")"
+            echo '```'
+            echo
+            echo "$CHANGELOG"
+          } >> "$GITHUB_STEP_SUMMARY"

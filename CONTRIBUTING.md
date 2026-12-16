@@ -32,3 +32,19 @@ The `IntegrationTester` project is a small sample iOS app that shows examples of
 ## Running tests
 
 Unit tests are under `IntegrationTester/UnitTests` and acceptance tests are under `IntegrationTester/AcceptanceTests`.
+
+## Publishing a beta
+
+A beta is a build of a branch that customers can install before the stable release. Run the **Publish Beta** workflow (Actions, Publish Beta, Run workflow) on `master`, name the branch, and give a prerelease identifier such as `beta.1`. The workflow then:
+
+1. derives the version the branch's commits call for, with the same rules as a release, and refuses a branch with nothing to release;
+2. names the beta `<version>-<identifier>`, for example `6.1.0-beta.1`, and refuses an identifier that is already tagged;
+3. writes that version to `BasisTheoryElements.swift` on a commit only the tag reaches, and pushes the annotated tag.
+
+Nothing is committed to the branch or to `master`, the CHANGELOG is untouched and the next stable release is exactly as it was, because releases ignore prerelease tags. A second beta of the same base takes the next identifier, `beta.2`; a tag is never moved.
+
+Customers pin a beta by exact version, since `from:` and `upToNextMinor` ranges never resolve to a prerelease:
+
+```swift
+.package(url: "https://github.com/Basis-Theory/ios-elements", exact: "6.1.0-beta.1")
+```
