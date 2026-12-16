@@ -18,8 +18,14 @@
 		CA5CAD022F0C000000000001 /* UpdateTokenTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA5CAD012F0C000000000001 /* UpdateTokenTests.swift */; };
 		428CB1062937C53000C8220E /* CardExpirationDateUITextFieldTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 428CB1052937C53000C8220E /* CardExpirationDateUITextFieldTests.swift */; };
 		428CB10A293E398B00C8220E /* CardNumberUITextFieldTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 428CB109293E398B00C8220E /* CardNumberUITextFieldTests.swift */; };
+		816D741F421B36429675B7F4 /* ScanFieldsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2CD443C73F386FC5712DC9F5 /* ScanFieldsTests.swift */; };
+		AFF260880CA3D9F529FE96A3 /* ScanZoomTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 495356A8A46930D82C5722A3 /* ScanZoomTests.swift */; };
+		BD35A07EC2706F323406A35D /* ScanDeadlineTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB23FA24F903A41CF4BA675A /* ScanDeadlineTests.swift */; };
+		610B10D076DC21B40EC1D23B /* ScanAgreementTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3157A5371272C9CCC5CA6F76 /* ScanAgreementTests.swift */; };
+		3FCE8A860F55388711164FD4 /* CardReadingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 047DE49ADE6A58BDCDF7A00D /* CardReadingTests.swift */; };
 		5EC845072EEB95F100B10269 /* EnvironmentConfigurationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5EC844F82EEA49ED00B10269 /* EnvironmentConfigurationTests.swift */; };
 		6286CEC129523C8200F7E8BD /* SplitCardElementsUITextFieldTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6286CEC029523C8200F7E8BD /* SplitCardElementsUITextFieldTests.swift */; };
+		98B4F6916AB24060AA8E7A80 /* CardScanUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B8DDA9476C960C6B00F98234 /* CardScanUITests.swift */; };
 		62BEB1442953A1C600E5A0CE /* BasisTheoryElements in Frameworks */ = {isa = PBXBuildFile; productRef = 62BEB1432953A1C600E5A0CE /* BasisTheoryElements */; };
 		643ACBE12E0D965B00B8305C /* BasisTheoryElements in Frameworks */ = {isa = PBXBuildFile; productRef = 643ACBE02E0D965B00B8305C /* BasisTheoryElements */; };
 		643ACBE42E0D973C00B8305C /* BasisTheoryElements in Frameworks */ = {isa = PBXBuildFile; productRef = 643ACBE32E0D973C00B8305C /* BasisTheoryElements */; };
@@ -52,6 +58,7 @@
 		929E30C32948D0F900A01A56 /* TokenizeAndCreateTokenServiceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 929E30C22948D0F900A01A56 /* TokenizeAndCreateTokenServiceTests.swift */; };
 		929E30CC295C9A0100A01A56 /* ProxyServiceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 929E30CB295C9A0100A01A56 /* ProxyServiceTests.swift */; };
 		92A24DE7291DA1F0005DD4D2 /* SplitCardElementsViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 92A24DE6291DA1F0005DD4D2 /* SplitCardElementsViewController.swift */; };
+		9E6005B80282DD7DBD5162B8 /* CardScanViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A7B195109AFF7D5A6306F25 /* CardScanViewController.swift */; };
 		92B7DCAF2939523C000DBB8A /* CardBrandTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 92B7DCAE2939523C000DBB8A /* CardBrandTests.swift */; };
 		92C3019629132287009F8D92 /* Env.plist in Resources */ = {isa = PBXBuildFile; fileRef = 92C3019529132287009F8D92 /* Env.plist */; };
 		92C3019729132287009F8D92 /* Env.plist in Resources */ = {isa = PBXBuildFile; fileRef = 92C3019529132287009F8D92 /* Env.plist */; };
@@ -92,9 +99,15 @@
 		CA5CAD012F0C000000000001 /* UpdateTokenTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UpdateTokenTests.swift; sourceTree = "<group>"; };
 		428CB1052937C53000C8220E /* CardExpirationDateUITextFieldTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CardExpirationDateUITextFieldTests.swift; sourceTree = "<group>"; };
 		428CB109293E398B00C8220E /* CardNumberUITextFieldTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CardNumberUITextFieldTests.swift; sourceTree = "<group>"; };
+		2CD443C73F386FC5712DC9F5 /* ScanFieldsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScanFieldsTests.swift; sourceTree = "<group>"; };
+		495356A8A46930D82C5722A3 /* ScanZoomTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScanZoomTests.swift; sourceTree = "<group>"; };
+		FB23FA24F903A41CF4BA675A /* ScanDeadlineTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScanDeadlineTests.swift; sourceTree = "<group>"; };
+		3157A5371272C9CCC5CA6F76 /* ScanAgreementTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScanAgreementTests.swift; sourceTree = "<group>"; };
+		047DE49ADE6A58BDCDF7A00D /* CardReadingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CardReadingTests.swift; sourceTree = "<group>"; };
 		5EC844F82EEA49ED00B10269 /* EnvironmentConfigurationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EnvironmentConfigurationTests.swift; sourceTree = "<group>"; };
 		5EC844FE2EEB945500B10269 /* EnvironmentTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = EnvironmentTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		6286CEC029523C8200F7E8BD /* SplitCardElementsUITextFieldTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SplitCardElementsUITextFieldTests.swift; sourceTree = "<group>"; };
+		B8DDA9476C960C6B00F98234 /* CardScanUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CardScanUITests.swift; sourceTree = "<group>"; };
 		646506012DC9490300660095 /* EncryptTokenTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EncryptTokenTests.swift; sourceTree = "<group>"; };
 		649C178C2E0B3749008ED08F /* EncryptTokenViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EncryptTokenViewController.swift; sourceTree = "<group>"; };
 		9206601C2922813C00A92A81 /* CardVerificationCodeUITextFieldTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CardVerificationCodeUITextFieldTests.swift; sourceTree = "<group>"; };
@@ -123,6 +136,7 @@
 		929E30C22948D0F900A01A56 /* TokenizeAndCreateTokenServiceTests.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = TokenizeAndCreateTokenServiceTests.swift; sourceTree = "<group>"; };
 		929E30CB295C9A0100A01A56 /* ProxyServiceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProxyServiceTests.swift; sourceTree = "<group>"; };
 		92A24DE6291DA1F0005DD4D2 /* SplitCardElementsViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SplitCardElementsViewController.swift; sourceTree = "<group>"; };
+		5A7B195109AFF7D5A6306F25 /* CardScanViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CardScanViewController.swift; sourceTree = "<group>"; };
 		92B7DCAE2939523C000DBB8A /* CardBrandTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CardBrandTests.swift; sourceTree = "<group>"; };
 		92C3019529132287009F8D92 /* Env.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Env.plist; sourceTree = "<group>"; };
 /* End PBXFileReference section */
@@ -202,6 +216,7 @@
 				649C178C2E0B3749008ED08F /* EncryptTokenViewController.swift */,
 				9245768828FF46C100A01E70 /* AppDelegate.swift */,
 				92A24DE6291DA1F0005DD4D2 /* SplitCardElementsViewController.swift */,
+				5A7B195109AFF7D5A6306F25 /* CardScanViewController.swift */,
 				9245768C28FF46C100A01E70 /* TextElementUITextFieldViewController.swift */,
 				9245768E28FF46C100A01E70 /* Main.storyboard */,
 				9245769128FF46C200A01E70 /* Assets.xcassets */,
@@ -233,6 +248,11 @@
 				428CB1052937C53000C8220E /* CardExpirationDateUITextFieldTests.swift */,
 				92B7DCAE2939523C000DBB8A /* CardBrandTests.swift */,
 				428CB109293E398B00C8220E /* CardNumberUITextFieldTests.swift */,
+				2CD443C73F386FC5712DC9F5 /* ScanFieldsTests.swift */,
+				495356A8A46930D82C5722A3 /* ScanZoomTests.swift */,
+				FB23FA24F903A41CF4BA675A /* ScanDeadlineTests.swift */,
+				3157A5371272C9CCC5CA6F76 /* ScanAgreementTests.swift */,
+				047DE49ADE6A58BDCDF7A00D /* CardReadingTests.swift */,
 				929E30CB295C9A0100A01A56 /* ProxyServiceTests.swift */,
 				9262E290296E050F00A77B83 /* SessionServiceTests.swift */,
 				92278B852979CBF700168E25 /* GetTokenByIdServiceTests.swift */,
@@ -247,6 +267,7 @@
 				924576A928FF46C200A01E70 /* TextElementUITextFieldTests.swift */,
 				921217F42A05C9F0008272E3 /* UITextFieldDelegateTests.swift */,
 				6286CEC029523C8200F7E8BD /* SplitCardElementsUITextFieldTests.swift */,
+				B8DDA9476C960C6B00F98234 /* CardScanUITests.swift */,
 			);
 			path = AcceptanceTests;
 			sourceTree = "<group>";
@@ -453,6 +474,7 @@
 			files = (
 				9245768D28FF46C100A01E70 /* TextElementUITextFieldViewController.swift in Sources */,
 				92A24DE7291DA1F0005DD4D2 /* SplitCardElementsViewController.swift in Sources */,
+				9E6005B80282DD7DBD5162B8 /* CardScanViewController.swift in Sources */,
 				0A363AF22A1D74AE00DA5E69 /* RawProxyResponseViewController.swift in Sources */,
 				9245768928FF46C100A01E70 /* AppDelegate.swift in Sources */,
 				0A58441F2E32C81800D61EAF /* TokenIntentViewController.swift in Sources */,
@@ -474,6 +496,11 @@
 				92278B862979CBF700168E25 /* GetTokenByIdServiceTests.swift in Sources */,
 				9262E291296E050F00A77B83 /* SessionServiceTests.swift in Sources */,
 				428CB10A293E398B00C8220E /* CardNumberUITextFieldTests.swift in Sources */,
+				816D741F421B36429675B7F4 /* ScanFieldsTests.swift in Sources */,
+				AFF260880CA3D9F529FE96A3 /* ScanZoomTests.swift in Sources */,
+				BD35A07EC2706F323406A35D /* ScanDeadlineTests.swift in Sources */,
+				610B10D076DC21B40EC1D23B /* ScanAgreementTests.swift in Sources */,
+				3FCE8A860F55388711164FD4 /* CardReadingTests.swift in Sources */,
 				929E30CC295C9A0100A01A56 /* ProxyServiceTests.swift in Sources */,
 				928869A72911B564004E75E3 /* Configuration.swift in Sources */,
 				929E30C32948D0F900A01A56 /* TokenizeAndCreateTokenServiceTests.swift in Sources */,
@@ -498,6 +525,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				6286CEC129523C8200F7E8BD /* SplitCardElementsUITextFieldTests.swift in Sources */,
+				98B4F6916AB24060AA8E7A80 /* CardScanUITests.swift in Sources */,
 				0A58441E2E32C81800D61EAF /* TokenIntentViewController.swift in Sources */,
 				928869A229118DC4004E75E3 /* Configuration.swift in Sources */,
 				921217F52A05C9F0008272E3 /* UITextFieldDelegateTests.swift in Sources */,

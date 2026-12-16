@@ -16,29 +16,7 @@ final public class CardNumberUITextField: TextElementUITextField, CardElementPro
     private var rawBinInfo: BinInfo?
     private var binInfo: BinInfo?
     private var lastBinLookup: String?
-    private var scanGeneration = 0
-    private(set) var hasScannedNumber = false
-
-    // Preserve existing manual-only behavior. After a scan, only the latest
-    // manual lookup in the same generation can update network choices.
-    func acceptsLookupResponse(generation: Int, bin: String) -> Bool {
-        generation == scanGeneration && (scanGeneration == 0 || (!hasScannedNumber && lastBinLookup == bin))
-    }
-
-    @_spi(CardScan) public func acceptsScannedNumber(_ number: String) -> Bool {
-        validation?(number) == true
-    }
-
-    @_spi(CardScan) public func applyScannedNumber(_ number: String) {
-        protectScanInput()
-        scanGeneration += 1
-        hasScannedNumber = true
-        lastBinLookup = nil
-        clearBinInfo()
-        updateCardMask(mask: CardBrand.getCardBrand(text: number).bestMatchCardBrand?.cardNumberMaskInput)
-        text = number
-    }
-
+    private var lookupGeneration = 0
     public var coBadgedSupport: [CoBadgedSupport]?
     internal var selectedNetwork: String?
     private var lastBrandOptions: [String] = []
@@ -179,7 +157,7 @@ final public class CardNumberUITextField: TextElementUITextField, CardElementPro
         var details = [ElementEventDetails(type: "cardBrand", message: brand)]
         cardMetadata.cardBrand = brand
         
-        if complete && !scanProtected {
+        if complete && !isScanned {
             let last4 = String(text!.suffix(4))
             let bin = text!.count < 16 ? String(text!.prefix(6)) : String(text!.prefix(8))
             details.append(ElementEventDetails(type: "cardLast4", message: last4))
@@ -198,7 +176,7 @@ final public class CardNumberUITextField: TextElementUITextField, CardElementPro
             valid: event.valid,
             maskSatisfied: maskSatisfied,
             details: details,
-            binInfo: !scanProtected && self.binLookup ? getFilteredBinInfo() : nil,
+            binInfo: !isScanned && self.binLookup ? getFilteredBinInfo() : nil,
             selectedNetwork: hasValidAdditionalBrands ? self.selectedNetwork : nil
         )
         
@@ -269,10 +247,10 @@ final public class CardNumberUITextField: TextElementUITextField, CardElementPro
 
         lastBinLookup = bin
 
-        let generation = scanGeneration
+        let generation = lookupGeneration
         BinLookup.getBinInfo(bin: bin, apiKey: BasisTheoryElements.apiKey) { [weak self] result, error in
             DispatchQueue.main.async {
-                guard self?.acceptsLookupResponse(generation: generation, bin: bin) == true else { return }
+                guard self?.lookupGeneration == generation else { return }
                 if let error = error {
                     self?.rawBinInfo = nil
                 } else {
@@ -295,10 +273,6 @@ final public class CardNumberUITextField: TextElementUITextField, CardElementPro
     }
 
     override func textFieldDidChange(forceEvent: Bool = false) {
-        if scanProtected && super.getValue()?.isEmpty != false {
-            hasScannedNumber = false
-            lastBinLookup = nil
-        }
         if (super.getValue() == nil) {
             cardBrand = nil
             clearBinInfo()
@@ -320,7 +294,7 @@ final public class CardNumberUITextField: TextElementUITextField, CardElementPro
         }
 
         let text = super.getValue() ?? ""
-        if !hasScannedNumber && text.count >= 6 && (binLookup || !(coBadgedSupport?.isEmpty ?? true)) {
+        if !isScanned && text.count >= 6 && (binLookup || !(coBadgedSupport?.isEmpty ?? true)) {
             performBinLookup(text: text)
         } else if text.count < 6 {
             clearBinInfo()
@@ -380,6 +354,7 @@ final public class CardNumberUITextField: TextElementUITextField, CardElementPro
     }
 
     internal func clearBinInfo() {
+        lookupGeneration += 1
         guard rawBinInfo != nil || selectedNetwork != nil else { return }
 
         rawBinInfo = nil
@@ -398,6 +373,14 @@ final public class CardNumberUITextField: TextElementUITextField, CardElementPro
 
     public func triggerTextChange() {
         textFieldDidChange()
+    }
+
+    // The mask is set before the value, so the setter conforms a 15-digit
+    // number to its own brand instead of the 16-digit default.
+    @_spi(CardScan) public override func setScannedValue(_ value: String) {
+        clearBinInfo()
+        updateCardMask(mask: CardBrand.getCardBrand(text: value).bestMatchCardBrand?.cardNumberMaskInput)
+        super.setScannedValue(value)
     }
 
     override init(frame: CGRect) {

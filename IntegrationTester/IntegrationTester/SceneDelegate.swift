@@ -20,7 +20,7 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         #if DEBUG
         if ProcessInfo.processInfo.arguments.contains("-scanDemo") {
             window?.rootViewController = UIStoryboard(name: "Main", bundle: nil)
-                .instantiateViewController(withIdentifier: "ScanDemo")
+                .instantiateViewController(withIdentifier: "CardScan")
         }
         #endif
     }

@@ -12,6 +12,7 @@ swift test           # Unit tests (SPM — but see note below)
 ## Project Structure
 
 - `BasisTheoryElements/Sources/BasisTheoryElements/` — Library source (all `.swift` files)
+- `BasisTheoryElements/Sources/BasisTheoryElementsScan/` — Card scanning (`BasisTheoryElementsScan` product; links AVFoundation and Vision, so apps that do not scan leave it out)
 - `IntegrationTester/UnitTests/` — Unit tests (Xcode project, NOT SPM test target)
 - `IntegrationTester/AcceptanceTests/` — Acceptance tests (require API key + Xcode)
 - `Package.swift` — SPM package definition (no test targets defined here)
@@ -24,6 +25,7 @@ swift test           # Unit tests (SPM — but see note below)
 - **iOS 15+ minimum**: `platforms: [.iOS(.v15)]`
 - **Swift 5.5**
 - **Integration tests need config**: `IntegrationTester/Env.plist.example` shows required environment setup.
+- **Scan module**: `BasisTheoryElementsScan` reaches element internals through `@_spi(CardScan)`; on the simulator in Debug it reads synthetic frames instead of a camera (see CONTRIBUTING.md).
 - **Resource bundles**: SPM processes `Assets.xcassets` automatically and exposes it as `Bundle.module` — don't move or rename the Resources directory.
 
 ## Release
