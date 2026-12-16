@@ -16,7 +16,6 @@ final public class CardNumberUITextField: TextElementUITextField, CardElementPro
     private var rawBinInfo: BinInfo?
     private var binInfo: BinInfo?
     private var lastBinLookup: String?
-    private var lookupGeneration = 0
     public var coBadgedSupport: [CoBadgedSupport]?
     internal var selectedNetwork: String?
     private var lastBrandOptions: [String] = []
@@ -247,10 +246,8 @@ final public class CardNumberUITextField: TextElementUITextField, CardElementPro
 
         lastBinLookup = bin
 
-        let generation = lookupGeneration
         BinLookup.getBinInfo(bin: bin, apiKey: BasisTheoryElements.apiKey) { [weak self] result, error in
             DispatchQueue.main.async {
-                guard self?.lookupGeneration == generation else { return }
                 if let error = error {
                     self?.rawBinInfo = nil
                 } else {
@@ -354,7 +351,6 @@ final public class CardNumberUITextField: TextElementUITextField, CardElementPro
     }
 
     internal func clearBinInfo() {
-        lookupGeneration += 1
         guard rawBinInfo != nil || selectedNetwork != nil else { return }
 
         rawBinInfo = nil
