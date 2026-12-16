@@ -1,0 +1,89 @@
+name: Publish Beta
+
+on:
+  workflow_dispatch:
+    inputs:
+      prerelease:
+        description: "Prerelease identifier, e.g. beta.1"
+        required: true
+        default: "beta.1"
+      bump:
+        description: "Version part to bump from the latest stable tag"
+        required: true
+        type: choice
+        default: minor
+        options:
+          - minor
+          - patch
+          - major
+
+concurrency:
+  group: publish-beta
+  cancel-in-progress: false
+
+jobs:
+  publish-beta:
+    name: Tag beta
+    runs-on: ubuntu-latest
+    environment: PROD
+    steps:
+      - name: Validate input
+        env:
+          PRERELEASE: ${{ inputs.prerelease }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          if [[ ! "$PRERELEASE" =~ ^[a-z]+\.[0-9]+$ ]]; then
+            echo "::error::prerelease must look like beta.1"
+            exit 1
+          fi
+          if [[ "$REF_NAME" == "master" ]]; then
+            echo "::error::Run this workflow from a feature branch, not master"
+            exit 1
+          fi
+
+      - name: Mint semantic-release app token
+        id: app-token
+        uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1 # v3
+        with:
+          app-id: ${{ vars.SEMANTIC_RELEASE_APP_ID }}
+          private-key: ${{ secrets.SEMANTIC_RELEASE_APP_PRIVATE_KEY }}
+
+      - name: Checkout
+        uses: actions/checkout@f43a0e5ff2bd294095638e18286ca9a3d1956744 # v3
+        with:
+          fetch-depth: 0
+          token: ${{ steps.app-token.outputs.token }}
+
+      - name: Compute version
+        id: version
+        env:
+          PRERELEASE: ${{ inputs.prerelease }}
+          BUMP: ${{ inputs.bump }}
+        run: |
+          base=$(git tag --list | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1)
+          IFS=. read -r major minor patch <<< "${base:-0.0.0}"
+          case "$BUMP" in
+            major) major=$((major + 1)); minor=0; patch=0 ;;
+            minor) minor=$((minor + 1)); patch=0 ;;
+            patch) patch=$((patch + 1)) ;;
+            *) echo "::error::Unknown bump $BUMP"; exit 1 ;;
+          esac
+          version="${major}.${minor}.${patch}-${PRERELEASE}"
+          if git rev-parse -q --verify "refs/tags/$version" >/dev/null; then
+            echo "::error::Tag $version already exists"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Commit and tag
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          git config --local user.email "platform@basistheory.com"
+          git config --local user.name "github-actions[bot]"
+          sed -i "s/\(public static let version = \)\"[^\"]*\"/\1\"${VERSION}\"/g" BasisTheoryElements/Sources/BasisTheoryElements/BasisTheoryElements.swift
+          git commit -am "chore(release): ${VERSION} [skip ci]"
+          git tag -a "$VERSION" -m "$VERSION"
+          git push origin "HEAD:refs/heads/${REF_NAME}" "refs/tags/${VERSION}"
+          echo "Published $VERSION" >> "$GITHUB_STEP_SUMMARY"
