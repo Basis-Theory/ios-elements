@@ -13,6 +13,9 @@ let package = Package(
         .library(
             name: "BasisTheoryElements",
             targets: ["BasisTheoryElements"]),
+        .library(
+            name: "BasisTheoryElementsScan",
+            targets: ["BasisTheoryElementsScan"]),
     ],
     dependencies: [
         // Dependencies declare other packages that this package depends on.
@@ -27,6 +30,10 @@ let package = Package(
                 .product(name: "AnyCodable", package: "AnyCodable"),
             ],
             resources: [.process("Resources")]
+        ),
+        .target(
+            name: "BasisTheoryElementsScan",
+            dependencies: ["BasisTheoryElements"]
         )
     ]
 )

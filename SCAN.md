@@ -2,10 +2,25 @@
 
 Build the IntegrationTester project in Debug with Xcode and select the **CardScan** scheme. Copy IntegrationTester/Env.plist.example to IntegrationTester/Env.plist if it is absent. No key or submission is needed. The sample disables BIN lookup, clears after 30 seconds and clears on backgrounding. Use synthetic cards during review.
 
-- Simulator builds use Apple Vision on generated images. The scheme selects a dark card with two number rows and a stacked date label. Disable -denseScan for a simple card. Choose **Scan inline** for a camera inside the form or **Scan in popup** for the full-screen SDK. For simulator replay, enable -replayScan and optionally -inlineScan.
+- Simulator builds use Apple Vision on generated images. The scheme selects a dark card with two number rows and a stacked date label. Disable -denseScan for a simple card. Choose **Scan inline** for a camera inside the form or **Scan in popup** for the full-screen SDK. For simulator replay, enable -replayScan and optionally -inlineScan. Pass -scanFixture with full, no-cvv, no-expiry, number-only or no-number to omit fields from the simple card.
 - On a physical iPhone, sign IntegrationTester with your development team and select the phone as the destination. Add NSCameraUsageDescription in integrating apps. The request starts only after a tap. The preview uses the back camera and adjusts to rotation. On supported phones the scanner uses the multi-camera system for close focus. Tap the card to focus and meter exposure. Pinch or select 1×, 1.5× or 2× to change zoom. Cameras reporting at least 150 mm minimum focus distance on the wide lens start at 1.5× when available.
 - Mac Catalyst uses the default camera. Enable the camera entitlement in sandboxed apps. Verify that printed text reads left to right. Try the four orientations of a synthetic card and check all three fields. Use **Rotate camera 90°** if needed. Manual rotation takes priority for the rest of that scan.
-- The library targets iOS 15. IntegrationTester requires 15.6 or later. Run UnitTests/ScanZoomTests, UnitTests/CardReadingTests and AcceptanceTests/CardScanUITests using the IntegrationTester scheme on a simulator.
+- The library targets iOS 15. IntegrationTester requires 15.6 or later. Run UnitTests/ScanZoomTests, UnitTests/CardReadingTests, UnitTests/ScanReadingCaseTests, UnitTests/ScanDeadlineTests and AcceptanceTests/CardScanUITests using the IntegrationTester scheme on a simulator.
+
+## Beta
+
+Card scanning ships as a separate product, `BasisTheoryElementsScan`, so apps that do not scan never link AVFoundation or Vision and need no camera purpose string. Pin an exact beta version in Swift Package Manager and add both products to the app target:
+
+```swift
+.package(url: "https://github.com/Basis-Theory/ios-elements", exact: "6.1.0-beta.1")
+// target dependencies
+.product(name: "BasisTheoryElements", package: "ios-elements"),
+.product(name: "BasisTheoryElementsScan", package: "ios-elements"),
+```
+
+Then `import BasisTheoryElementsScan` where you call `CardScanner`. Beta versions are never picked by `from:` or `upToNextMinor` ranges. The scanner API can change between betas.
+
+Maintainers publish a beta by running the **Publish Beta** workflow from a feature branch with a `beta.N` identifier and a bump (minor by default). It commits the version on that branch and tags it, for example `6.1.0-beta.1`. It does not change `master`, the changelog or stable releases.
 
 ## Integration
 
@@ -37,9 +52,9 @@ CardScanner.present(from: self, number: number, expiry: expiry, cvc: cvc,
 
 Zoom is relative to the main lens and capped at 2×. Use the reported range to disable unsupported choices. Pinching also updates the callback. The host gets zoom state and scan events only. Omitting controls keeps the standard SDK buttons. Omitting both controls and previewIn opens the SDK popup.
 
-This is a multi-event callback. Expect starting, scanning, progress and one terminal status of filled, cancelled, denied, unavailable, failed or timedOut. The only scan metadata is field names (number, expiry, cvc). Continue to use normal Elements change events for validation. Keep submission separate and require review. Speech and UI messages should use field names only.
+This is a multi-event callback. Expect starting, scanning, progress and one terminal status of filled, partial, cancelled, denied, unavailable, failed or timedOut. partial means the number was read but another field was not seen within 3 seconds of the last new field, or within the detail limit after the first read. timedOut means nothing was read. The only scan metadata is field names (number, expiry, cvc). Continue to use normal Elements change events for validation. Keep submission separate and require review. Speech and UI messages should use field names only.
 
-Vision runs locally with language correction off. The iPhone preview crop or full unmirrored Mac frame is searched for complete or adjacent number rows, labelled or separated dates and brand-sized codes. Each field requires two matching readings within 1.8 seconds. The first phase lasts up to 20 seconds, followed by up to 10 seconds for missing details. Keep the number visible with the details. Enter reverse-side details manually. Confirmed fields may remain after partial capture. An edit interrupts recognition. A replacement clears old dependent values when the new number is confirmed.
+Vision runs locally with language correction off. The iPhone preview crop or full unmirrored Mac frame is searched for complete or adjacent number rows, labelled or separated dates and brand-sized codes. Each field requires two matching readings within 1.8 seconds. The first phase lasts up to 20 seconds, followed by up to 10 seconds for missing details. The scan ends early with partial when no new field arrives for 3 seconds. Keep the number visible with the details. Enter reverse-side details manually. Confirmed fields may remain after partial capture. An edit interrupts recognition. A replacement clears old dependent values when the new number is confirmed.
 
 The SDK emits no raw scan result. UIKit shares the host process and does not provide browser origin isolation. Do not log fields, capture UI, record sessions or attach production payment credentials. Review app switcher protection and privacy controls before release. Vision segmentation differs from Web OCR. Multiple cards, glare, embossed print or nearby unrelated digits can cause incorrect matches. The simulator cannot establish physical camera quality.
 

@@ -8,6 +8,7 @@
 import Foundation
 import UIKit
 import BasisTheoryElements
+import BasisTheoryElementsScan
 import Combine
 
 class SplitCardElementsViewController: UIViewController {
@@ -293,13 +294,18 @@ class SplitCardElementsViewController: UIViewController {
             case .scanning: text = "Looking for the number…"
             case .progress: text = "Captured " + fields.joined(separator: ", ") + ". Show remaining details."
             case .filled: text = "Scan complete. Review the details."
+            case .partial:
+                let labels = ["number": "number", "expiry": "expiry date", "cvc": "security code"]
+                let missing = ["number", "expiry", "cvc"].filter { !fields.contains($0) }.compactMap { labels[$0] }
+                text = "Captured " + fields.compactMap { labels[$0] }.joined(separator: " and ") + ". " +
+                    (missing.isEmpty ? "Review the details." : "Enter the " + missing.joined(separator: " and ") + ".")
             case .cancelled: text = "Scan cancelled. You can type the details."
             case .denied: text = "Allow camera access in Settings or enter the card manually."
             case .unavailable: text = "Camera unavailable. Enter the card manually."
             case .timedOut: text = "Scan timed out. Try again with better lighting or type the card."
             case .failed: text = "Could not read this card. Try again or type the details."
             }
-            if status == .filled || status == .timedOut || status == .progress {
+            if status == .filled || status == .partial || status == .timedOut || status == .progress {
                 self?.clearing?.cancel()
                 let clear = DispatchWorkItem { [weak self] in self?.clearScan() }
                 self?.clearing = clear

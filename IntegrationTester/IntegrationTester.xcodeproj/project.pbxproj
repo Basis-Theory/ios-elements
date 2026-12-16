@@ -27,6 +27,7 @@
 		649C178B2E09CEAD008ED08F /* BasisTheoryElements in Frameworks */ = {isa = PBXBuildFile; productRef = 649C178A2E09CEAD008ED08F /* BasisTheoryElements */; };
 		649C178D2E0B3771008ED08F /* EncryptTokenViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 649C178C2E0B3749008ED08F /* EncryptTokenViewController.swift */; };
 		64A7FE5C2E188F730061FE69 /* BasisTheoryElements in Frameworks */ = {isa = PBXBuildFile; productRef = 64A7FE5B2E188F730061FE69 /* BasisTheoryElements */; };
+		7A5C0A022F00000000000001 /* BasisTheoryElementsScan in Frameworks */ = {isa = PBXBuildFile; productRef = 7A5C0A012F00000000000001 /* BasisTheoryElementsScan */; };
 		9206601D2922813C00A92A81 /* CardVerificationCodeUITextFieldTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9206601C2922813C00A92A81 /* CardVerificationCodeUITextFieldTests.swift */; };
 		921217F12A05C3E6008272E3 /* FailingDelegateViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 921217F02A05C3E6008272E3 /* FailingDelegateViewController.swift */; };
 		921217F32A05C6E2008272E3 /* SucceedingDelegateViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 921217F22A05C6E2008272E3 /* SucceedingDelegateViewController.swift */; };
@@ -146,6 +147,7 @@
 				64A7FE5C2E188F730061FE69 /* BasisTheoryElements in Frameworks */,
 				649C178B2E09CEAD008ED08F /* BasisTheoryElements in Frameworks */,
 				643ACBE12E0D965B00B8305C /* BasisTheoryElements in Frameworks */,
+				7A5C0A022F00000000000001 /* BasisTheoryElementsScan in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -300,6 +302,7 @@
 				643ACBE02E0D965B00B8305C /* BasisTheoryElements */,
 				643ACBE32E0D973C00B8305C /* BasisTheoryElements */,
 				64A7FE5B2E188F730061FE69 /* BasisTheoryElements */,
+				7A5C0A012F00000000000001 /* BasisTheoryElementsScan */,
 			);
 			productName = IntegrationTester;
 			productReference = 9245768528FF46C100A01E70 /* IntegrationTester.app */;
@@ -925,6 +928,10 @@
 		64A7FE5B2E188F730061FE69 /* BasisTheoryElements */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = BasisTheoryElements;
+		};
+		7A5C0A012F00000000000001 /* BasisTheoryElementsScan */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = BasisTheoryElementsScan;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

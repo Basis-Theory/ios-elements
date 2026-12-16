@@ -1,4 +1,5 @@
 import AVFoundation
+@_spi(CardScan) import BasisTheoryElements
 import CoreImage
 import Combine
 import UIKit
@@ -6,7 +7,7 @@ import Vision
 
 // The host receives lifecycle and field names only, never OCR text or pixels.
 public enum CardScanStatus: String {
-    case starting, scanning, progress, filled, cancelled, denied, unavailable, failed, timedOut
+    case starting, scanning, progress, filled, partial, cancelled, denied, unavailable, failed, timedOut
 }
 
 struct CardReading {
@@ -94,6 +95,53 @@ struct ScanAgreement {
         }
         guard let pan = number else { return nil }
         return CardReading(number: pan, expiry: expiry, code: code)
+    }
+}
+
+struct ScanDeadline {
+    let numberTimeout: TimeInterval
+    let detailTimeout: TimeInterval
+    let settle: TimeInterval
+    private var startedAt: TimeInterval?
+    private var firstReadAt: TimeInterval?
+    private var lastNewFieldAt: TimeInterval?
+    private var fields: [String] = []
+
+    init(numberTimeout: TimeInterval = 20, detailTimeout: TimeInterval = 10, settle: TimeInterval = 3) {
+        self.numberTimeout = numberTimeout
+        self.detailTimeout = detailTimeout
+        self.settle = settle
+    }
+
+    mutating func start(now: TimeInterval) {
+        startedAt = now
+        firstReadAt = nil
+        lastNewFieldAt = nil
+        fields = []
+    }
+
+    mutating func read(fields: [String], complete: Bool, now: TimeInterval) -> CardScanStatus? {
+        if fields.count == 3 && complete { return .filled }
+        guard !fields.isEmpty else { return nil }
+        if firstReadAt == nil { firstReadAt = now }
+        if fields != self.fields {
+            self.fields = fields
+            lastNewFieldAt = now
+        }
+        return nil
+    }
+
+    func due(now: TimeInterval) -> CardScanStatus? {
+        guard let started = startedAt else { return nil }
+        guard let first = firstReadAt else { return now - started >= numberTimeout ? .timedOut : nil }
+        if let last = lastNewFieldAt, now - last >= settle { return .partial }
+        return now - first >= detailTimeout ? .partial : nil
+    }
+
+    func nextCheck() -> TimeInterval? {
+        guard let started = startedAt else { return nil }
+        guard let first = firstReadAt else { return started + numberTimeout }
+        return min(first + detailTimeout, (lastNewFieldAt ?? first) + settle)
     }
 }
 
@@ -219,6 +267,8 @@ public final class CardScanner: UIViewController, AVCaptureVideoDataOutputSample
     private var camera: AVCaptureDevice?
     private var layer: AVCaptureVideoPreviewLayer?
     private var agreement = ScanAgreement()
+    private var deadline = ScanDeadline()
+    private var deadlineCheck: DispatchWorkItem?
     private var writing = false
     private var replaced = false
     private var started = false
@@ -245,7 +295,7 @@ public final class CardScanner: UIViewController, AVCaptureVideoDataOutputSample
         func available() -> Bool {
             host.viewIfLoaded?.window != nil &&
             !host.children.contains { $0 is CardScanner } &&
-            fields.allSatisfy { $0.isEnabled && !$0.readOnly } &&
+            fields.allSatisfy { $0.acceptsScanInput } &&
             (container == nil || (container?.window === host.view.window && container?.bounds.isEmpty == false))
         }
         guard available(), host.presentedViewController == nil else { completion(.unavailable, []); return }
@@ -258,8 +308,8 @@ public final class CardScanner: UIViewController, AVCaptureVideoDataOutputSample
             scanner.modalPresentationStyle = .fullScreen
             scanner.report = completion
             scanner.commit = { [weak scanner] reading in
-                guard fields.allSatisfy({ $0.isEnabled && !$0.readOnly }),
-                      number.validation?(reading.number) == true else {
+                guard fields.allSatisfy({ $0.acceptsScanInput }),
+                      number.acceptsScannedNumber(reading.number) else {
                     scanner?.finish(.failed)
                     return
                 }
@@ -283,10 +333,12 @@ public final class CardScanner: UIViewController, AVCaptureVideoDataOutputSample
                 cvc.text = reading.code ?? ""
                 guard scanner.active else { return }
                 let names = scanner.agreement.fields
-                if names.count == 3 && fields.allSatisfy({ $0.metadata.valid && $0.metadata.complete }) {
+                let complete = fields.allSatisfy({ $0.metadata.valid && $0.metadata.complete })
+                if scanner.deadline.read(fields: names, complete: complete, now: ProcessInfo.processInfo.systemUptime) == .filled {
                     scanner.finish(.filled, names)
                 } else {
                     scanner.message.text = reading.expiry == nil ? "Show the number and expiry together." : "Show the number and security code together."
+                    scanner.armDeadline()
                     scanner.report?(.progress, names)
                 }
             }
@@ -406,14 +458,10 @@ public final class CardScanner: UIViewController, AVCaptureVideoDataOutputSample
         started = true
         #if targetEnvironment(simulator) && DEBUG
         // The replay clock and the simulator's CPU time advance independently.
-        let numberTimeout: TimeInterval = 60
-        #else
-        let numberTimeout: TimeInterval = 20
+        deadline = ScanDeadline(numberTimeout: 60, detailTimeout: 25)
         #endif
-        DispatchQueue.main.asyncAfter(deadline: .now() + numberTimeout) { [weak self] in
-            guard let self = self, self.agreement.number == nil else { return }
-            self.finish(.timedOut)
-        }
+        deadline.start(now: ProcessInfo.processInfo.systemUptime)
+        armDeadline()
         #if targetEnvironment(simulator) && DEBUG
         observeBackground()
         report?(.scanning, [])
@@ -430,6 +478,21 @@ public final class CardScanner: UIViewController, AVCaptureVideoDataOutputSample
             }
         }
         #endif
+    }
+
+    private func armDeadline() {
+        deadlineCheck?.cancel()
+        guard active, let at = deadline.nextCheck() else { return }
+        let check = DispatchWorkItem { [weak self] in
+            guard let self = self, self.active else { return }
+            if let status = self.deadline.due(now: ProcessInfo.processInfo.systemUptime) {
+                self.finish(status, status == .partial ? self.agreement.fields : [])
+            } else {
+                self.armDeadline()
+            }
+        }
+        deadlineCheck = check
+        DispatchQueue.main.asyncAfter(deadline: .now() + max(0, at - ProcessInfo.processInfo.systemUptime), execute: check)
     }
 
     private func observeBackground() {
@@ -609,17 +672,6 @@ public final class CardScanner: UIViewController, AVCaptureVideoDataOutputSample
                 self.message.text = "Checking the number…"
                 return
             }
-            if before.isEmpty {
-                #if targetEnvironment(simulator) && DEBUG
-                let detailTimeout: TimeInterval = 25
-                #else
-                let detailTimeout: TimeInterval = 10
-                #endif
-                DispatchQueue.main.asyncAfter(deadline: .now() + detailTimeout) { [weak self] in
-                    guard let self = self else { return }
-                    self.finish(.timedOut, self.agreement.fields)
-                }
-            }
             if before != self.agreement.fields { self.commit?(stable) }
         }
     }
@@ -627,7 +679,10 @@ public final class CardScanner: UIViewController, AVCaptureVideoDataOutputSample
     #if targetEnvironment(simulator) && DEBUG
     private func fixture(_ index: Int) {
         guard active else { return }
-        guard index < 9 else { finish(.timedOut); return }
+        guard index < 9 else {
+            if agreement.number == nil { finish(.timedOut) }
+            return
+        }
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
         let image = UIGraphicsImageRenderer(size: CGSize(width: 960, height: 540), format: format).image { ctx in
@@ -645,7 +700,12 @@ public final class CardScanner: UIViewController, AVCaptureVideoDataOutputSample
             }
             UIColor.white.setFill()
             ctx.fill(CGRect(x: 0, y: 0, width: 960, height: 540))
-            for (text, y) in [("TEST CARD", 66), ("4242 4242 4242 4242", 216), ("12/32", 316), ("123", 416)] {
+            let arguments = ProcessInfo.processInfo.arguments
+            let variant = arguments.firstIndex(of: "-scanFixture").flatMap { arguments.indices.contains($0 + 1) ? arguments[$0 + 1] : nil } ?? "full"
+            let fixtures: [String: Set<String>] = ["no-cvv": ["123"], "no-expiry": ["12/32"], "number-only": ["12/32", "123"],
+                                                   "no-number": ["4242 4242 4242 4242"]]
+            let omitted = fixtures[variant] ?? []
+            for (text, y) in [("TEST CARD", 66), ("4242 4242 4242 4242", 216), ("12/32", 316), ("123", 416)] where !omitted.contains(text) {
                 (text as NSString).draw(at: CGPoint(x: 60 + index, y: y), withAttributes: [
                     .font: UIFont.monospacedSystemFont(ofSize: 60, weight: .regular), .foregroundColor: UIColor.black])
             }
@@ -671,6 +731,8 @@ public final class CardScanner: UIViewController, AVCaptureVideoDataOutputSample
     private func finish(_ status: CardScanStatus, _ fields: [String] = [], after: (() -> Void)? = nil) {
         guard active else { return }
         active = false
+        deadlineCheck?.cancel()
+        deadlineCheck = nil
         NotificationCenter.default.removeObserver(self)
         controls?.scanner = nil
         controls = nil

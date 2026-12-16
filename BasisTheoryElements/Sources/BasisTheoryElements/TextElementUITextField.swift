@@ -93,7 +93,9 @@ public class TextElementUITextField: UITextField, InternalElementProtocol, Eleme
     // Keep scan-specific restrictions on this field through edits and new scans.
     private(set) var scanProtected = false
 
-    func protectScanInput() {
+    @_spi(CardScan) public var acceptsScanInput: Bool { isEnabled && !readOnly }
+
+    @_spi(CardScan) public func protectScanInput() {
         guard !scanProtected else { return }
         scanProtected = true
         if rightView?.accessibilityIdentifier == "copy" { rightView = nil }

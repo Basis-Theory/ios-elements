@@ -25,7 +25,11 @@ final public class CardNumberUITextField: TextElementUITextField, CardElementPro
         generation == scanGeneration && (scanGeneration == 0 || (!hasScannedNumber && lastBinLookup == bin))
     }
 
-    func applyScannedNumber(_ number: String) {
+    @_spi(CardScan) public func acceptsScannedNumber(_ number: String) -> Bool {
+        validation?(number) == true
+    }
+
+    @_spi(CardScan) public func applyScannedNumber(_ number: String) {
         protectScanInput()
         scanGeneration += 1
         hasScannedNumber = true
