@@ -67,12 +67,12 @@ final public class CardExpirationDateUITextField: TextElementUITextField {
     }
     
     public func month() -> ElementValueReference {
-        let monthReference = ElementValueReference(elementId: self.elementId, valueMethod: getMonthValue, isComplete: self.isComplete, getValueType: .int, isProtected: { [weak self] in self?.isScanned ?? false })
+        let monthReference = ElementValueReference(elementId: self.elementId, valueMethod: getMonthValue, isComplete: self.isComplete, getValueType: .int, isProtected: { [weak self] in self?.isScanned ?? false }, completeness: { [weak self] in self?.isComplete })
         return monthReference
     }
     
     public func year() -> ElementValueReference {
-        let yearReference = ElementValueReference(elementId: self.elementId, valueMethod: getYearValue, isComplete: self.isComplete, getValueType: .int, isProtected: { [weak self] in self?.isScanned ?? false })
+        let yearReference = ElementValueReference(elementId: self.elementId, valueMethod: getYearValue, isComplete: self.isComplete, getValueType: .int, isProtected: { [weak self] in self?.isScanned ?? false }, completeness: { [weak self] in self?.isComplete })
         return yearReference
     }
     
@@ -124,13 +124,18 @@ final public class CardExpirationDateUITextField: TextElementUITextField {
     }
     
     public func setValue(month: ElementValueReference?, year: ElementValueReference?) {
-        let month = month?.getValue() ?? ""
-        let formattedMonth = "00\(month)".suffix(2)
+        let monthValue = month?.getValue() ?? ""
+        let formattedMonth = "00\(monthValue)".suffix(2)
         
-        let year = year?.getValue() ?? ""
-        let formattedYear = year.suffix(2)
+        let yearValue = year?.getValue() ?? ""
+        let formattedYear = yearValue.suffix(2)
         
-        self.text = "\(formattedMonth)/\(formattedYear)"
+        let value = "\(formattedMonth)/\(formattedYear)"
+        if month?.isProtected() == true || year?.isProtected() == true {
+            setScannedValue(value)
+        } else {
+            self.text = value
+        }
     }
     
     override func textFieldDidChange(forceEvent: Bool = false) {

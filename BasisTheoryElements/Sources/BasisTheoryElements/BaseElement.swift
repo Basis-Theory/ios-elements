@@ -72,15 +72,23 @@ public enum ElementConfigError: Error, Equatable {
 public class ElementValueReference: ElementReferenceProtocol {
     var elementId: String
     var valueMethod: (() -> String)?
-    var isComplete: Bool? = true
     var getValueType: ElementValueType? = .string
     // True while the source holds a scanned value: public resolution must not
     // disclose it, while request serialization still reads it.
     var isProtected: () -> Bool
+    // Completeness follows the source when it can, so a reference kept across a
+    // clear fails validation instead of serializing an empty value.
+    private var completeness: (() -> Bool?)?
+    private var storedComplete: Bool?
+    var isComplete: Bool? {
+        get { completeness?() ?? storedComplete }
+        set { storedComplete = newValue }
+    }
     
-    init(elementId: String = UUID(uuid: UUID_NULL).uuidString, valueMethod: (() -> String)?, isComplete: Bool?, getValueType: ElementValueType? = .string, isProtected: @escaping () -> Bool = { false }) {
+    init(elementId: String = UUID(uuid: UUID_NULL).uuidString, valueMethod: (() -> String)?, isComplete: Bool?, getValueType: ElementValueType? = .string, isProtected: @escaping () -> Bool = { false }, completeness: (() -> Bool?)? = nil) {
         self.valueMethod = valueMethod
-        self.isComplete = isComplete
+        self.storedComplete = isComplete
+        self.completeness = completeness
         self.elementId = elementId
         self.getValueType = getValueType
         self.isProtected = isProtected

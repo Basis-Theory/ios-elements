@@ -32,7 +32,10 @@ public final class CardScanner {
     }
 
     /// Clears the fields and opens the camera: full screen over `host`, or only the
-    /// camera inside `preview`, a view in the host's window.
+    /// camera inside `preview`, a view in the host's window. Reports `unavailable`
+    /// when a field is disabled or read-only, when the number field has co-badged
+    /// support (a scanned number gets no BIN lookup, so no network choice), when
+    /// the host is off screen, or while another scan runs.
     public func start(from host: UIViewController, preview: UIView? = nil) {
         guard session == nil, fields.accepting, let window = host.viewIfLoaded?.window,
               preview.map({ $0.window === window && !$0.bounds.isEmpty }) ?? true else {

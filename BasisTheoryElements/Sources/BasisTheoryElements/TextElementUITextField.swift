@@ -183,7 +183,10 @@ public class TextElementUITextField: UITextField, InternalElementProtocol, Eleme
     
     
     public func setValue(elementValueReference: ElementValueReference?) {
-        if let elementValueReference = elementValueReference {
+        guard let elementValueReference = elementValueReference else { return }
+        if elementValueReference.isProtected() {
+            setScannedValue(elementValueReference.getValue() ?? "")
+        } else {
             self.text = elementValueReference.getValue()
         }
     }

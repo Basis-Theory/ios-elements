@@ -75,11 +75,50 @@ final class ScanFieldsTests: XCTestCase {
         expiry.setScannedValue("12/32")
         let year = expiry.year()
         let month = expiry.month()
+        XCTAssertEqual(year.isComplete, true)
         NotificationCenter.default.post(name: UIApplication.didEnterBackgroundNotification, object: nil)
         XCTAssertTrue(expiry.metadata.empty)
         XCTAssertEqual(year.getValue(), "")
         XCTAssertEqual(month.getValue(), "")
+        XCTAssertEqual(year.isComplete, false)
         XCTAssertEqual(JSON.elementValueReference(year).value as? String, "")
+    }
+
+    @MainActor func testCopiesOfAScannedValueStayProtected() {
+        let expiry = CardExpirationDateUITextField()
+        expiry.setScannedValue("12/32")
+        let destination = CardExpirationDateUITextField()
+        destination.setValue(month: expiry.month(), year: expiry.year())
+        XCTAssertTrue(destination.isScanned)
+        XCTAssertTrue(destination.metadata.complete)
+        XCTAssertEqual(JSON.elementValueReference(destination.year()).value as? String, "")
+        let plain = TextElementUITextField()
+        plain.setValue(elementValueReference: expiry.month())
+        XCTAssertTrue(plain.isScanned)
+        XCTAssertNil(plain.getMaskedValue())
+        let typed = CardExpirationDateUITextField()
+        typed.text = "11/31"
+        let copy = CardExpirationDateUITextField()
+        copy.setValue(month: typed.month(), year: typed.year())
+        XCTAssertFalse(copy.isScanned)
+        XCTAssertEqual(JSON.elementValueReference(copy.month()).value as? String, "11")
+    }
+
+    @MainActor func testCoBadgedNumberFieldIsNotScanned() {
+        let window = UIWindow(frame: UIScreen.main.bounds)
+        let host = UIViewController()
+        window.rootViewController = host
+        window.isHidden = false
+        defer { window.isHidden = true }
+        let number = CardNumberUITextField()
+        number.coBadgedSupport = [.cartesBancaires]
+        let scanner = CardScanner(number: number, expiry: CardExpirationDateUITextField(),
+                                  cvc: CardVerificationCodeUITextField())
+        var statuses: [CardScanStatus] = []
+        scanner.onStatus = { status, _ in statuses.append(status) }
+        scanner.start(from: host)
+        XCTAssertEqual(statuses, [.unavailable])
+        XCTAssertFalse(scanner.isScanning)
     }
 
     #if targetEnvironment(simulator)

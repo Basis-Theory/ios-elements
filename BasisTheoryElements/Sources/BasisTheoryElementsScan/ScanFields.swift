@@ -19,7 +19,11 @@ final class ScanFields {
 
     private var all: [TextElementUITextField] { [number, expiry, cvc] }
 
-    var accepting: Bool { all.allSatisfy(\.acceptsScanInput) }
+    // Co-badged support needs a network choice from a BIN lookup, which a scanned
+    // number never gets, so such a field is not scanned at all (as on web).
+    var accepting: Bool {
+        all.allSatisfy(\.acceptsScanInput) && (number.coBadgedSupport?.isEmpty ?? true)
+    }
 
     var complete: Bool { all.allSatisfy { $0.metadata.valid && $0.metadata.complete } }
 
