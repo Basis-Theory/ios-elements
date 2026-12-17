@@ -34,17 +34,17 @@ struct CardReading {
         let rows = lines.map { $0.uppercased().trimmingCharacters(in: .whitespacesAndNewlines) }
         let digits = rows.map { $0.filter { !$0.isWhitespace && $0 != "-" } }
         var numbers = Set(digits.filter(validNumber))
-        // A number wrapped over two rows wins over either row on its own, so a
-        // 19-digit card does not read as a 16-digit card plus a stray code. Only
-        // rows of digit groups join, so a date such as 8-32 or 8 32 is never a tail.
+        // Two adjacent rows of digit groups may be one wrapped number. When a row
+        // is also a valid number on its own, the frame is ambiguous and reads as
+        // no number at all, so a 19-digit card never becomes a 16-digit card with
+        // a stray code and a 16-digit card never gains a tail. A date such as
+        // 8-32 or 8 32 is not a digit group and never joins.
         for (index, first) in digits.enumerated().dropLast() {
             let second = digits[index + 1]
             guard isDigitGroups(rows[index]), isDigitGroups(rows[index + 1]),
                   (3...16).contains(first.count), (3...16).contains(second.count),
                   validNumber(first + second) else { continue }
             numbers.insert(first + second)
-            numbers.remove(first)
-            numbers.remove(second)
         }
         guard numbers.count == 1, let number = numbers.first,
               let brand = CardBrand.getCardBrand(text: number).bestMatchCardBrand else { return nil }
