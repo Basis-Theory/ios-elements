@@ -36,7 +36,7 @@ struct CardReading {
         var numbers = Set(digits.filter(validNumber))
         // A number wrapped over two rows wins over either row on its own, so a
         // 19-digit card does not read as a 16-digit card plus a stray code. Only
-        // rows of digit groups join: a date such as 8-32 is never a tail.
+        // rows of digit groups join, so a date such as 8-32 or 8 32 is never a tail.
         for (index, first) in digits.enumerated().dropLast() {
             let second = digits[index + 1]
             guard isDigitGroups(rows[index]), isDigitGroups(rows[index + 1]),
@@ -73,7 +73,7 @@ struct CardReading {
     }
 
     private static func isDigitGroups(_ row: String) -> Bool {
-        row.filter { !$0.isWhitespace }.range(of: Pattern.digitGroups, options: .regularExpression) != nil
+        row.range(of: Pattern.digitGroups, options: .regularExpression) != nil
     }
 
     private static func futureExpiry(_ date: String) -> String? {
@@ -90,6 +90,6 @@ struct CardReading {
         static let expiryLabel = #"^(?:EXP(?:IRES|IRY|IRATION)?(?: *DATE)?|(?:VALID |GOOD )?(?:THRU|THROUGH|UNTIL)|MM */ *YY(?:YY)?)[:. ]*"#
         static let codeLabel = #"^(?:CV[VC]2?|CID|CSC|SECURITY *CODE|CARD *ID)[:. ]*"#
         static let date = #"^(?:[0-9]{1,2} *[/ .-] *(?:20)?[0-9]{2}|20[0-9]{2} *[/.-] *[0-9]{1,2})$"#
-        static let digitGroups = #"^[0-9]+(?:-[0-9]{4})*$"#
+        static let digitGroups = #"^(?:[0-9]{3,}|[0-9]{3,4}(?:[ -]+[0-9]{3,4})+)$"#
     }
 }

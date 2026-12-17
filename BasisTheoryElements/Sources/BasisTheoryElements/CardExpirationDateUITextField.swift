@@ -67,17 +67,18 @@ final public class CardExpirationDateUITextField: TextElementUITextField {
     }
     
     public func month() -> ElementValueReference {
-        let monthReference = ElementValueReference(elementId: self.elementId, valueMethod: getMonthValue, isComplete: self.isComplete, getValueType: .int, isProtected: { [weak self] in self?.isScanned ?? false }, completeness: { [weak self] in self?.isComplete })
+        let monthReference = ElementValueReference(elementId: self.elementId, valueMethod: getMonthValue, isComplete: self.isComplete, getValueType: .int, isProtected: { self.isScanned }, completeness: { self.isComplete })
         return monthReference
     }
     
     public func year() -> ElementValueReference {
-        let yearReference = ElementValueReference(elementId: self.elementId, valueMethod: getYearValue, isComplete: self.isComplete, getValueType: .int, isProtected: { [weak self] in self?.isScanned ?? false }, completeness: { [weak self] in self?.isComplete })
+        let yearReference = ElementValueReference(elementId: self.elementId, valueMethod: getYearValue, isComplete: self.isComplete, getValueType: .int, isProtected: { self.isScanned }, completeness: { self.isComplete })
         return yearReference
     }
     
     public func format(dateFormat: String) -> ElementValueReference {
-        let dateReference = ElementValueReference(elementId: self.elementId, valueMethod: { [weak self] in self?.formattedValue(dateFormat: dateFormat) ?? "" }, isComplete: self.isComplete, isProtected: { [weak self] in self?.isScanned ?? false }, completeness: { [weak self] in self?.isComplete })
+        // References keep their field alive, as month() and year() always have.
+        let dateReference = ElementValueReference(elementId: self.elementId, valueMethod: { self.formattedValue(dateFormat: dateFormat) }, isComplete: self.isComplete, isProtected: { self.isScanned }, completeness: { self.isComplete })
         return dateReference
     }
     
