@@ -35,13 +35,13 @@ struct CardReading {
         let digits = rows.map { $0.filter { !$0.isWhitespace && $0 != "-" } }
         var numbers = Set(digits.filter(validNumber))
         // Two adjacent rows of digit groups, each 4 to 12 digits, may be one
-        // wrapped number. A row under a bare label such as CID or VALID THRU is
-        // that label's value and never joins. When two adjacent rows read as a
+        // wrapped number. A short row under a bare label such as CID or VALID
+        // THRU is that label's value and never joins. When two adjacent rows read as a
         // number together and one of them is a number on its own, the frame is
         // ambiguous and reads as no number at all: a 19-digit card never becomes
         // a 16-digit card with a stray code, and a 16-digit card never gains a
         // tail. A date such as 8-32 or 8 32 is not a digit group and never joins.
-        let labelled = rows.indices.map { $0 > 0 && isLabel(rows[$0 - 1]) }
+        let labelled = rows.indices.map { $0 > 0 && isLabel(rows[$0 - 1]) && digits[$0].count <= 4 }
         var ambiguous = false
         for (index, first) in digits.enumerated().dropLast() {
             let second = digits[index + 1]

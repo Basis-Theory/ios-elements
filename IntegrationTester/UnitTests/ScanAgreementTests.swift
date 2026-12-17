@@ -52,6 +52,8 @@ final class ScanAgreementTests: XCTestCase {
         Case(name: "a labelled code above the number stays the code", lines: ["CVV", "422", "5555 5555 5555 4444", "12/32"],
              number: "5555555555554444", expiry: "12/32", code: "422", fields: [.number, .expiry, .cvc]),
         Case(name: "a labelled code never becomes the start of an Amex number", lines: ["CID", "3782", "822463 10005", "09/31"]),
+        Case(name: "a label above the number does not lift the ambiguity of a 3-digit tail",
+             lines: ["VALID THRU", "42424242 4242 4242", "428", "12/32"]),
         Case(name: "dashed number groups still join", lines: ["5555-5555", "5555-4444"],
              number: "5555555555554444", fields: [.number]),
         Case(name: "past valid-from date and 4-digit year",
