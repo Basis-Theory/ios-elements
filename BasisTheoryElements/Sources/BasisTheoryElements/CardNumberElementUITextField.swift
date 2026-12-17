@@ -156,7 +156,7 @@ final public class CardNumberUITextField: TextElementUITextField, CardElementPro
         var details = [ElementEventDetails(type: "cardBrand", message: brand)]
         cardMetadata.cardBrand = brand
         
-        if complete {
+        if complete && !isScanned {
             let last4 = String(text!.suffix(4))
             let bin = text!.count < 16 ? String(text!.prefix(6)) : String(text!.prefix(8))
             details.append(ElementEventDetails(type: "cardLast4", message: last4))
@@ -175,7 +175,7 @@ final public class CardNumberUITextField: TextElementUITextField, CardElementPro
             valid: event.valid,
             maskSatisfied: maskSatisfied,
             details: details,
-            binInfo: self.binLookup ? getFilteredBinInfo() : nil,
+            binInfo: !isScanned && self.binLookup ? getFilteredBinInfo() : nil,
             selectedNetwork: hasValidAdditionalBrands ? self.selectedNetwork : nil
         )
         
@@ -291,7 +291,7 @@ final public class CardNumberUITextField: TextElementUITextField, CardElementPro
         }
 
         let text = super.getValue() ?? ""
-        if text.count >= 6 && (binLookup || !(coBadgedSupport?.isEmpty ?? true)) {
+        if !isScanned && text.count >= 6 && (binLookup || !(coBadgedSupport?.isEmpty ?? true)) {
             performBinLookup(text: text)
         } else if text.count < 6 {
             clearBinInfo()
@@ -369,6 +369,14 @@ final public class CardNumberUITextField: TextElementUITextField, CardElementPro
 
     public func triggerTextChange() {
         textFieldDidChange()
+    }
+
+    // The mask is set before the value, so the setter conforms a 15-digit
+    // number to its own brand instead of the 16-digit default.
+    @_spi(CardScan) public override func setScannedValue(_ value: String) {
+        clearBinInfo()
+        updateCardMask(mask: CardBrand.getCardBrand(text: value).bestMatchCardBrand?.cardNumberMaskInput)
+        super.setScannedValue(value)
     }
 
     override init(frame: CGRect) {

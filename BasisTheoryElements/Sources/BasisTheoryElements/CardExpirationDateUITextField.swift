@@ -67,71 +67,63 @@ final public class CardExpirationDateUITextField: TextElementUITextField {
     }
     
     public func month() -> ElementValueReference {
-        let monthReference = ElementValueReference(elementId: self.elementId, valueMethod: getMonthValue, isComplete: self.isComplete, getValueType: .int)
+        let monthReference = ElementValueReference(elementId: self.elementId, valueMethod: getMonthValue, isComplete: self.isComplete, getValueType: .int, isProtected: { self.isScanned }, completeness: { self.isComplete })
         return monthReference
     }
     
     public func year() -> ElementValueReference {
-        let yearReference = ElementValueReference(elementId: self.elementId, valueMethod: getYearValue, isComplete: self.isComplete, getValueType: .int)
+        let yearReference = ElementValueReference(elementId: self.elementId, valueMethod: getYearValue, isComplete: self.isComplete, getValueType: .int, isProtected: { self.isScanned }, completeness: { self.isComplete })
         return yearReference
     }
     
     public func format(dateFormat: String) -> ElementValueReference {
-        let dateReference = ElementValueReference(elementId: self.elementId, valueMethod: getFormattedValue(dateFormat: dateFormat), isComplete: self.isComplete)
+        // References keep their field alive, as month() and year() always have.
+        let dateReference = ElementValueReference(elementId: self.elementId, valueMethod: { self.formattedValue(dateFormat: dateFormat) }, isComplete: self.isComplete, isProtected: { self.isScanned }, completeness: { self.isComplete })
         return dateReference
     }
     
-    private func getFormattedValue(dateFormat: String) -> (() -> String)? {
-        guard let value = super.getValue(),
-              let year = Int(getYearValue()),
-              let month = Int(getMonthValue()) else {
-            return nil
-        }
-
-        var components = DateComponents(year: year, month: month)
+    // The last moment of the expiry month in the given format, read from the
+    // field when the reference resolves, so a cleared field yields nothing.
+    private func formattedValue(dateFormat: String) -> String {
+        guard let year = Int(getYearValue()), let month = Int(getMonthValue()) else { return "" }
         let calendar = Calendar.current
-
-        guard let lastDayDate = calendar.date(bySettingHour: 23, minute: 59, second: 59, of: (calendar.date(from: components)?.addingTimeInterval(86399))!),
-              let lastDayOfMonth = calendar.dateComponents([.day], from: lastDayDate).day else {
-            return nil
+        guard let firstDay = calendar.date(from: DateComponents(year: year, month: month)),
+              let lastDayDate = calendar.date(bySettingHour: 23, minute: 59, second: 59, of: firstDay.addingTimeInterval(86399)) else {
+            return ""
         }
-
-
         let dateFormatter = DateFormatter()
         dateFormatter.dateFormat = dateFormat
-        let formattedDate = dateFormatter.string(from: lastDayDate)
-
-        return {
-            return formattedDate
-        }
+        return dateFormatter.string(from: lastDayDate)
+    }
+    
+    private func dateParts() -> [String]? {
+        guard let value = super.getValue(), !value.isEmpty else { return nil }
+        let parts = value.components(separatedBy: "/")
+        return parts.count == 2 ? parts : nil
     }
     
     private func getMonthValue() -> String {
-        if (super.getValue() != nil){
-            let dateArray = super.getValue()?.components(separatedBy: "/")
-            return String(dateArray![0])
-        }
-        
-        return ""
+        return dateParts()?[0] ?? ""
     }
     
     private func getYearValue() -> String {
-        if (super.getValue() != nil) {
-            let dateArray = super.getValue()?.components(separatedBy: "/")
-            return String("20" + dateArray![1])
-        }
-        
-        return ""
+        guard let parts = dateParts() else { return "" }
+        return "20" + parts[1]
     }
     
     public func setValue(month: ElementValueReference?, year: ElementValueReference?) {
-        let month = month?.getValue() ?? ""
-        let formattedMonth = "00\(month)".suffix(2)
+        let monthValue = month?.getValue() ?? ""
+        let formattedMonth = "00\(monthValue)".suffix(2)
         
-        let year = year?.getValue() ?? ""
-        let formattedYear = year.suffix(2)
+        let yearValue = year?.getValue() ?? ""
+        let formattedYear = yearValue.suffix(2)
         
-        self.text = "\(formattedMonth)/\(formattedYear)"
+        let value = "\(formattedMonth)/\(formattedYear)"
+        if month?.isProtected() == true || year?.isProtected() == true {
+            setScannedValue(value)
+        } else {
+            self.text = value
+        }
     }
     
     override func textFieldDidChange(forceEvent: Bool = false) {

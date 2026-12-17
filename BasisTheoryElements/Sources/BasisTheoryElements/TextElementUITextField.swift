@@ -84,12 +84,58 @@ public class TextElementUITextField: UITextField, InternalElementProtocol, Eleme
         self.addTarget(self, action: #selector(textFieldDidChange), for: .editingChanged)
         self.addTarget(self, action: #selector(editingStarted), for: .editingDidBegin)
         self.addTarget(self, action: #selector(editingEnded), for: .editingDidEnd)
+        NotificationCenter.default.addObserver(self, selector: #selector(clearScannedValue),
+                                               name: UIApplication.didEnterBackgroundNotification, object: nil)
         subject.send(ElementEvent(type: "ready", complete: true, empty: true, valid: true, maskSatisfied: false, details: [], binInfo: nil))
         TelemetryLogging.info("TextElementUITextField init", attributes: [
             "elementId": self.elementId
         ])
     }
     
+    // A value written by a card scan is never exposed as text, through copy,
+    // a mirror or digit metadata, and is cleared on backgrounding. Clearing the
+    // field ends that, so a value typed afterwards behaves as before.
+    @_spi(CardScan) public private(set) var isScanned = false {
+        didSet {
+            rightView?.isHidden = isScanned
+            textDragInteraction?.isEnabled = !isScanned
+        }
+    }
+
+    @_spi(CardScan) public var acceptsScanInput: Bool { isEnabled && !readOnly }
+
+    // Counts value changes, so a scanner can tell an edit from a metadata refresh.
+    @_spi(CardScan) public private(set) var editCount = 0
+
+    @_spi(CardScan) public func setScannedValue(_ value: String) {
+        isScanned = true
+        // A scan of the number already in the field must still refresh mirrors.
+        previousValue = UUID().uuidString
+        text = value
+    }
+
+    @objc private func clearScannedValue() {
+        if isScanned { text = "" }
+    }
+
+    public override func canPerformAction(_ action: Selector, withSender sender: Any?) -> Bool {
+        if isScanned && action != #selector(paste(_:)) { return false }
+        return super.canPerformAction(action, withSender: sender)
+    }
+
+    public override func copy(_ sender: Any?) {
+        if !isScanned { super.copy(sender) }
+    }
+
+    public override func cut(_ sender: Any?) {
+        if !isScanned { super.cut(sender) }
+    }
+
+    public override var attributedText: NSAttributedString? {
+        get { isScanned ? nil : super.attributedText }
+        set { super.attributedText = newValue }
+    }
+
     private func setupCopy() {
         let padding = 4;
         let outerView = UIView(frame: CGRect(x: 0, y: 0, width: padding * 2 + 24, height: 24))
@@ -137,7 +183,10 @@ public class TextElementUITextField: UITextField, InternalElementProtocol, Eleme
     
     
     public func setValue(elementValueReference: ElementValueReference?) {
-        if let elementValueReference = elementValueReference {
+        guard let elementValueReference = elementValueReference else { return }
+        if elementValueReference.isProtected() {
+            setScannedValue(elementValueReference.getValue() ?? "")
+        } else {
             self.text = elementValueReference.getValue()
         }
     }
@@ -291,6 +340,7 @@ public class TextElementUITextField: UITextField, InternalElementProtocol, Eleme
     }
     
     @objc func textFieldDidChange(forceEvent: Bool = false) {
+        if isScanned && (super.text ?? "").isEmpty { isScanned = false }
         var maskComplete = true
         
         if let inputMask = inputMask {
@@ -327,6 +377,7 @@ public class TextElementUITextField: UITextField, InternalElementProtocol, Eleme
         if !forceEvent && (previousValue == super.text) {
             return
         } else {
+            if previousValue != super.text { editCount += 1 }
             previousValue = super.text!
         }
         
@@ -351,6 +402,7 @@ public class TextElementUITextField: UITextField, InternalElementProtocol, Eleme
     }
     
     @objc public func copyText() {
+        guard !isScanned else { return }
         UIPasteboard.general.string = super.text
         
         let checkImage = UIImage(named: "check", in: getResourceBundle(), compatibleWith: nil)
@@ -393,6 +445,6 @@ public class TextElementUITextField: UITextField, InternalElementProtocol, Eleme
     }
     
     func getMaskedValue() -> String? {
-        return super.text
+        return isScanned ? nil : super.text
     }
 }

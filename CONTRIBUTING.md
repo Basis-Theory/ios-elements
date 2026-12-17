@@ -32,3 +32,7 @@ The `IntegrationTester` project is a small sample iOS app that shows examples of
 ## Running tests
 
 Unit tests are under `IntegrationTester/UnitTests` and acceptance tests are under `IntegrationTester/AcceptanceTests`.
+
+## Card scanning
+
+The `BasisTheoryElementsScan` product adds `CardScanner`, which fills the three split card fields from the camera with Apple Vision. The IntegrationTester app has a **Card Scan Example** screen; it needs no API key. On a physical iPhone, sign the app with your team and pick the phone as the destination. The simulator has no camera, so there the SDK reads frames drawn from a synthetic card instead: launch with `-scanDemo` to open the screen directly, `-denseScan` for a dark card with a wrapped number, `-scanFixture full|no-cvv|no-expiry|number-only|no-number` to leave fields off the simple card, and `-holdScan` to show a frame without reading it. The `CardScan` scheme sets these. Unit tests for the scanner are the `Scan*Tests` and `CardReadingTests` classes; `CardScanUITests` runs the screen on the simulator.
