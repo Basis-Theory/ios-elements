@@ -81,7 +81,8 @@ public class ElementValueReference: ElementReferenceProtocol {
     private var completeness: (() -> Bool?)?
     private var storedComplete: Bool?
     var isComplete: Bool? {
-        get { completeness?() ?? storedComplete }
+        // A source that is gone can no longer vouch for the value.
+        get { completeness.map { $0() ?? false } ?? storedComplete }
         set { storedComplete = newValue }
     }
     

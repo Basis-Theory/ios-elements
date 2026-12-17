@@ -63,11 +63,23 @@ final class ScanFieldsTests: XCTestCase {
         XCTAssertEqual(JSON.elementValueReference(expiry.format(dateFormat: "yyyy-MM")).value as? String, "")
         XCTAssertEqual(expiry.month().getValue(), "12")
         XCTAssertEqual(expiry.year().getValue(), "2032")
-        let scannedFormat = expiry.format(dateFormat: "yyyy-MM")
+        let formatted = expiry.format(dateFormat: "yyyy-MM")
         expiry.text = ""
         expiry.text = "11/31"
         XCTAssertEqual(JSON.elementValueReference(expiry.month()).value as? String, "11")
-        XCTAssertEqual(JSON.elementValueReference(scannedFormat).value as? String, "")
+        XCTAssertEqual(JSON.elementValueReference(formatted).value as? String, "2031-11")
+    }
+
+    @MainActor func testReferenceOfAReleasedFieldIsIncomplete() {
+        var expiry: CardExpirationDateUITextField? = CardExpirationDateUITextField()
+        expiry?.text = "12/32"
+        let year = expiry!.year()
+        let formatted = expiry!.format(dateFormat: "yyyy-MM")
+        XCTAssertEqual(year.isComplete, true)
+        expiry = nil
+        XCTAssertEqual(year.isComplete, false)
+        XCTAssertEqual(formatted.isComplete, false)
+        XCTAssertEqual(formatted.getValue(), "")
     }
 
     @MainActor func testClearedScannedExpiryResolvesSafely() {
