@@ -45,6 +45,8 @@ final class ScanAgreementTests: XCTestCase {
              number: "4242424242424242", expiry: "08/32", fields: [.number, .expiry]),
         Case(name: "a spaced date under the number is not a tail", lines: ["4242 4242 4242 4242", "8 32", "CVV 123"],
              number: "4242424242424242", expiry: "08/32", code: "123", fields: [.number, .expiry, .cvc]),
+        Case(name: "unevenly grouped wrapped 19-digit number still joins", lines: ["42424242 4242 4242", "428"],
+             number: "4242424242424242428", fields: [.number]),
         Case(name: "dashed number groups still join", lines: ["5555-5555", "5555-4444"],
              number: "5555555555554444", fields: [.number]),
         Case(name: "past valid-from date and 4-digit year",

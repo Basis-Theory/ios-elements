@@ -90,6 +90,6 @@ struct CardReading {
         static let expiryLabel = #"^(?:EXP(?:IRES|IRY|IRATION)?(?: *DATE)?|(?:VALID |GOOD )?(?:THRU|THROUGH|UNTIL)|MM */ *YY(?:YY)?)[:. ]*"#
         static let codeLabel = #"^(?:CV[VC]2?|CID|CSC|SECURITY *CODE|CARD *ID)[:. ]*"#
         static let date = #"^(?:[0-9]{1,2} *[/ .-] *(?:20)?[0-9]{2}|20[0-9]{2} *[/.-] *[0-9]{1,2})$"#
-        static let digitGroups = #"^(?:[0-9]{3,}|[0-9]{3,4}(?:[ -]+[0-9]{3,4})+)$"#
+        static let digitGroups = #"^[0-9]{3,}(?:[ -]+[0-9]{3,})*$"#
     }
 }
