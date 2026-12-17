@@ -1,3 +1,11 @@
+## [6.1.0](https://github.com/Basis-Theory/ios-elements/compare/6.0.0...6.1.0) (2026-12-17)
+
+
+### Features
+
+* **ENG-9922:** scan card details into the split card fields ([#112](https://github.com/Basis-Theory/ios-elements/issues/112)) ([a1f2b1e](https://github.com/Basis-Theory/ios-elements/commit/a1f2b1ed6eef10d5d529cd67625f674ac14f2fb5))
+
+
 ## [6.0.0](https://github.com/Basis-Theory/ios-elements/compare/5.2.5...6.0.0) (2026-10-01)
 
 
