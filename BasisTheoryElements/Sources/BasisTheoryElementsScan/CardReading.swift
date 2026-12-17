@@ -35,15 +35,18 @@ struct CardReading {
         let digits = rows.map { $0.filter { !$0.isWhitespace && $0 != "-" } }
         var numbers = Set(digits.filter(validNumber))
         // Two adjacent rows of digit groups, each 4 to 12 digits, may be one
-        // wrapped number. When two adjacent rows read as a number together and
-        // one of them is a number on its own, the frame is ambiguous and reads
-        // as no number at all: a 19-digit card never becomes a 16-digit card
-        // with a stray code, and a 16-digit card never gains a tail. A date such
-        // as 8-32 or 8 32 is not a digit group and never joins.
+        // wrapped number. A row under a bare label such as CID or VALID THRU is
+        // that label's value and never joins. When two adjacent rows read as a
+        // number together and one of them is a number on its own, the frame is
+        // ambiguous and reads as no number at all: a 19-digit card never becomes
+        // a 16-digit card with a stray code, and a 16-digit card never gains a
+        // tail. A date such as 8-32 or 8 32 is not a digit group and never joins.
+        let labelled = rows.indices.map { $0 > 0 && isLabel(rows[$0 - 1]) }
         var ambiguous = false
         for (index, first) in digits.enumerated().dropLast() {
             let second = digits[index + 1]
-            guard isDigitGroups(rows[index]), isDigitGroups(rows[index + 1]), validNumber(first + second) else { continue }
+            guard !labelled[index], !labelled[index + 1],
+                  isDigitGroups(rows[index]), isDigitGroups(rows[index + 1]), validNumber(first + second) else { continue }
             if validNumber(first) || validNumber(second) {
                 ambiguous = true
             } else if (4...12).contains(first.count) && (4...12).contains(second.count) {
@@ -80,6 +83,10 @@ struct CardReading {
         row.range(of: Pattern.digitGroups, options: .regularExpression) != nil
     }
 
+    private static func isLabel(_ row: String) -> Bool {
+        row.range(of: Pattern.bareLabel, options: .regularExpression) != nil
+    }
+
     private static func futureExpiry(_ date: String) -> String? {
         guard date.range(of: Pattern.date, options: .regularExpression) != nil else { return nil }
         var parts = date.split { !$0.isNumber }
@@ -95,5 +102,6 @@ struct CardReading {
         static let codeLabel = #"^(?:CV[VC]2?|CID|CSC|SECURITY *CODE|CARD *ID)[:. ]*"#
         static let date = #"^(?:[0-9]{1,2} *[/ .-] *(?:20)?[0-9]{2}|20[0-9]{2} *[/.-] *[0-9]{1,2})$"#
         static let digitGroups = #"^[0-9]{3,}(?:[ -]+[0-9]{3,})*$"#
+        static let bareLabel = #"^(?:CV[VC]2?|CID|CSC|SECURITY *CODE|CARD *ID|EXP(?:IRES|IRY|IRATION)?(?: *DATE)?|(?:VALID |GOOD )?(?:THRU|THROUGH|UNTIL)|MM */ *YY(?:YY)?)[:. ]*$"#
     }
 }
