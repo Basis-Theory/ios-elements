@@ -31,7 +31,7 @@ public enum JSON {
     public var value: Any? {
         switch self {
         case .elementValueReference(let ref):
-            return ref.getValue() ?? ""
+            return ref.isProtected() ? "" : (ref.getValue() ?? "")
         case .arrayValue(let arr):
             return arr.map { $0?.value }
         case .dictionaryValue(let dict):

@@ -74,12 +74,16 @@ public class ElementValueReference: ElementReferenceProtocol {
     var valueMethod: (() -> String)?
     var isComplete: Bool? = true
     var getValueType: ElementValueType? = .string
+    // True while the source holds a scanned value: public resolution must not
+    // disclose it, while request serialization still reads it.
+    var isProtected: () -> Bool
     
-    init(elementId: String = UUID(uuid: UUID_NULL).uuidString, valueMethod: (() -> String)?, isComplete: Bool?, getValueType: ElementValueType? = .string) {
+    init(elementId: String = UUID(uuid: UUID_NULL).uuidString, valueMethod: (() -> String)?, isComplete: Bool?, getValueType: ElementValueType? = .string, isProtected: @escaping () -> Bool = { false }) {
         self.valueMethod = valueMethod
         self.isComplete = isComplete
         self.elementId = elementId
         self.getValueType = getValueType
+        self.isProtected = isProtected
     }
     
     func getValue() -> String? {

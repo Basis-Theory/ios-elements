@@ -55,7 +55,51 @@ final class ScanFieldsTests: XCTestCase {
         XCTAssertEqual(number.editCount, edits + 1)
     }
 
+    @MainActor func testScannedExpiryIsNotPubliclyResolvable() {
+        let expiry = CardExpirationDateUITextField()
+        expiry.setScannedValue("12/32")
+        XCTAssertEqual(JSON.elementValueReference(expiry.month()).value as? String, "")
+        XCTAssertEqual(JSON.elementValueReference(expiry.year()).value as? String, "")
+        XCTAssertEqual(JSON.elementValueReference(expiry.format(dateFormat: "yyyy-MM")).value as? String, "")
+        XCTAssertEqual(expiry.month().getValue(), "12")
+        XCTAssertEqual(expiry.year().getValue(), "2032")
+        let scannedFormat = expiry.format(dateFormat: "yyyy-MM")
+        expiry.text = ""
+        expiry.text = "11/31"
+        XCTAssertEqual(JSON.elementValueReference(expiry.month()).value as? String, "11")
+        XCTAssertEqual(JSON.elementValueReference(scannedFormat).value as? String, "")
+    }
+
+    @MainActor func testClearedScannedExpiryResolvesSafely() {
+        let expiry = CardExpirationDateUITextField()
+        expiry.setScannedValue("12/32")
+        let year = expiry.year()
+        let month = expiry.month()
+        NotificationCenter.default.post(name: UIApplication.didEnterBackgroundNotification, object: nil)
+        XCTAssertTrue(expiry.metadata.empty)
+        XCTAssertEqual(year.getValue(), "")
+        XCTAssertEqual(month.getValue(), "")
+        XCTAssertEqual(JSON.elementValueReference(year).value as? String, "")
+    }
+
     #if targetEnvironment(simulator)
+    @MainActor func testScanOutlivesAReleasedScanner() {
+        let window = UIWindow(frame: UIScreen.main.bounds)
+        let host = UIViewController()
+        window.rootViewController = host
+        window.isHidden = false
+        defer { window.isHidden = true }
+        let slot = UIView(frame: host.view.bounds)
+        host.view.addSubview(slot)
+        var scanner: CardScanner? = CardScanner(number: CardNumberUITextField(), expiry: CardExpirationDateUITextField(),
+                                                cvc: CardVerificationCodeUITextField())
+        scanner?.start(from: host, preview: slot)
+        scanner = nil
+        XCTAssertFalse(slot.subviews.isEmpty)
+        slot.removeFromSuperview()
+        XCTAssertTrue(slot.subviews.isEmpty)
+    }
+
     @MainActor func testScannerLifecycle() {
         let window = UIWindow(frame: UIScreen.main.bounds)
         let host = UIViewController()

@@ -13,6 +13,9 @@ final class ScanSession {
     private var agreement = ScanAgreement()
     private var deadline: ScanDeadline
     private var deadlineCheck: DispatchWorkItem?
+    // A scan outlives a host that drops its CardScanner: the screen stays
+    // dismissible and the deadline keeps running until the scan ends.
+    private var keepAlive: ScanSession?
 
     init(fields: ScanFields, frames: FrameSource, timeout: TimeInterval,
          report: @escaping (CardScanStatus, [CardScanField]) -> Void) {
@@ -23,9 +26,8 @@ final class ScanSession {
     }
 
     func start(from host: UIViewController, in container: UIView?) {
+        keepAlive = self
         fields.watchEdits { [weak self] in self?.end(.cancelled) }
-        NotificationCenter.default.addObserver(self, selector: #selector(resignActive),
-                                               name: UIApplication.willResignActiveNotification, object: nil)
         preview.zoom = { [weak self] in self?.frames.zoom ?? 1 }
         preview.onZoomRequest = { [weak self] in self?.setZoom($0) }
         preview.onTap = { [weak self] in self?.frames.focus(at: $0) }
@@ -75,6 +77,7 @@ final class ScanSession {
         } else {
             callback(status, captured)
         }
+        keepAlive = nil
     }
 
     private var now: TimeInterval { ProcessInfo.processInfo.systemUptime }
@@ -105,7 +108,12 @@ final class ScanSession {
 
     private func handle(_ event: FrameSourceEvent) {
         switch event {
-        case .running: report(.scanning, [])
+        case .running:
+            // Registered only once the camera runs: the permission prompt itself
+            // resigns the app, and must not cancel the scan it is asking for.
+            NotificationCenter.default.addObserver(self, selector: #selector(resignActive),
+                                                   name: UIApplication.willResignActiveNotification, object: nil)
+            report(.scanning, [])
         case .denied: end(.denied)
         case .unavailable: end(.unavailable)
         case .failed: end(.failed)

@@ -67,17 +67,19 @@ final public class CardExpirationDateUITextField: TextElementUITextField {
     }
     
     public func month() -> ElementValueReference {
-        let monthReference = ElementValueReference(elementId: self.elementId, valueMethod: getMonthValue, isComplete: self.isComplete, getValueType: .int)
+        let monthReference = ElementValueReference(elementId: self.elementId, valueMethod: getMonthValue, isComplete: self.isComplete, getValueType: .int, isProtected: { [weak self] in self?.isScanned ?? false })
         return monthReference
     }
     
     public func year() -> ElementValueReference {
-        let yearReference = ElementValueReference(elementId: self.elementId, valueMethod: getYearValue, isComplete: self.isComplete, getValueType: .int)
+        let yearReference = ElementValueReference(elementId: self.elementId, valueMethod: getYearValue, isComplete: self.isComplete, getValueType: .int, isProtected: { [weak self] in self?.isScanned ?? false })
         return yearReference
     }
     
     public func format(dateFormat: String) -> ElementValueReference {
-        let dateReference = ElementValueReference(elementId: self.elementId, valueMethod: getFormattedValue(dateFormat: dateFormat), isComplete: self.isComplete)
+        // The formatted value is captured now, so its protection is fixed now too.
+        let scanned = isScanned
+        let dateReference = ElementValueReference(elementId: self.elementId, valueMethod: getFormattedValue(dateFormat: dateFormat), isComplete: self.isComplete, isProtected: { scanned })
         return dateReference
     }
     
@@ -106,22 +108,19 @@ final public class CardExpirationDateUITextField: TextElementUITextField {
         }
     }
     
+    private func dateParts() -> [String]? {
+        guard let value = super.getValue(), !value.isEmpty else { return nil }
+        let parts = value.components(separatedBy: "/")
+        return parts.count == 2 ? parts : nil
+    }
+    
     private func getMonthValue() -> String {
-        if (super.getValue() != nil){
-            let dateArray = super.getValue()?.components(separatedBy: "/")
-            return String(dateArray![0])
-        }
-        
-        return ""
+        return dateParts()?[0] ?? ""
     }
     
     private func getYearValue() -> String {
-        if (super.getValue() != nil) {
-            let dateArray = super.getValue()?.components(separatedBy: "/")
-            return String("20" + dateArray![1])
-        }
-        
-        return ""
+        guard let parts = dateParts() else { return "" }
+        return "20" + parts[1]
     }
     
     public func setValue(month: ElementValueReference?, year: ElementValueReference?) {
