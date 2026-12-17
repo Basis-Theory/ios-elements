@@ -34,9 +34,13 @@ struct CardReading {
         let rows = lines.map { $0.uppercased().trimmingCharacters(in: .whitespacesAndNewlines) }
         let digits = rows.map { $0.filter { !$0.isWhitespace && $0 != "-" } }
         var numbers = Set(digits.filter(validNumber))
+        // A number wrapped over two rows wins over either row on its own, so a
+        // 19-digit card does not read as a 16-digit card plus a stray code.
         for (first, second) in zip(digits, digits.dropFirst())
-        where (4...12).contains(first.count) && (4...12).contains(second.count) && validNumber(first + second) {
+        where (3...16).contains(first.count) && (3...16).contains(second.count) && validNumber(first + second) {
             numbers.insert(first + second)
+            numbers.remove(first)
+            numbers.remove(second)
         }
         guard numbers.count == 1, let number = numbers.first,
               let brand = CardBrand.getCardBrand(text: number).bestMatchCardBrand else { return nil }

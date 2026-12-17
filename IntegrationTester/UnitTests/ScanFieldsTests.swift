@@ -84,6 +84,20 @@ final class ScanFieldsTests: XCTestCase {
         XCTAssertEqual(JSON.elementValueReference(year).value as? String, "")
     }
 
+    @MainActor func testFormattedExpiryReferenceFollowsTheField() {
+        let expiry = CardExpirationDateUITextField()
+        expiry.setScannedValue("12/32")
+        let formatted = expiry.format(dateFormat: "yyyy-MM")
+        XCTAssertEqual(formatted.getValue(), "2032-12")
+        XCTAssertEqual(formatted.isComplete, true)
+        XCTAssertEqual(JSON.elementValueReference(formatted).value as? String, "")
+        NotificationCenter.default.post(name: UIApplication.didEnterBackgroundNotification, object: nil)
+        XCTAssertEqual(formatted.getValue(), "")
+        XCTAssertEqual(formatted.isComplete, false)
+        expiry.text = "11/31"
+        XCTAssertEqual(JSON.elementValueReference(formatted).value as? String, "2031-11")
+    }
+
     @MainActor func testCopiesOfAScannedValueStayProtected() {
         let expiry = CardExpirationDateUITextField()
         expiry.setScannedValue("12/32")

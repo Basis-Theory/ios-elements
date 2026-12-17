@@ -39,6 +39,8 @@ final class ScanAgreementTests: XCTestCase {
              number: "378282246310005", fields: [.number]),
         Case(name: "wrapped number", lines: ["5555 5555", "5555 4444"],
              number: "5555555555554444", fields: [.number]),
+        Case(name: "wrapped 19-digit Visa is not a 16-digit card with a code", lines: ["4242 4242 4242 4242", "428"],
+             number: "4242424242424242428", fields: [.number]),
         Case(name: "past valid-from date and 4-digit year",
              lines: ["6011 1111 1111 1117", "VALID FROM", "01/24", "EXP", "11/2030"],
              number: "6011111111111117", expiry: "11/30", fields: [.number, .expiry]),

@@ -77,35 +77,22 @@ final public class CardExpirationDateUITextField: TextElementUITextField {
     }
     
     public func format(dateFormat: String) -> ElementValueReference {
-        // The formatted value is captured now, so its protection is fixed now too.
-        let scanned = isScanned
-        let dateReference = ElementValueReference(elementId: self.elementId, valueMethod: getFormattedValue(dateFormat: dateFormat), isComplete: self.isComplete, isProtected: { scanned })
+        let dateReference = ElementValueReference(elementId: self.elementId, valueMethod: { [weak self] in self?.formattedValue(dateFormat: dateFormat) ?? "" }, isComplete: self.isComplete, isProtected: { [weak self] in self?.isScanned ?? false }, completeness: { [weak self] in self?.isComplete })
         return dateReference
     }
     
-    private func getFormattedValue(dateFormat: String) -> (() -> String)? {
-        guard let value = super.getValue(),
-              let year = Int(getYearValue()),
-              let month = Int(getMonthValue()) else {
-            return nil
-        }
-
-        var components = DateComponents(year: year, month: month)
+    // The last moment of the expiry month in the given format, read from the
+    // field when the reference resolves, so a cleared field yields nothing.
+    private func formattedValue(dateFormat: String) -> String {
+        guard let year = Int(getYearValue()), let month = Int(getMonthValue()) else { return "" }
         let calendar = Calendar.current
-
-        guard let lastDayDate = calendar.date(bySettingHour: 23, minute: 59, second: 59, of: (calendar.date(from: components)?.addingTimeInterval(86399))!),
-              let lastDayOfMonth = calendar.dateComponents([.day], from: lastDayDate).day else {
-            return nil
+        guard let firstDay = calendar.date(from: DateComponents(year: year, month: month)),
+              let lastDayDate = calendar.date(bySettingHour: 23, minute: 59, second: 59, of: firstDay.addingTimeInterval(86399)) else {
+            return ""
         }
-
-
         let dateFormatter = DateFormatter()
         dateFormatter.dateFormat = dateFormat
-        let formattedDate = dateFormatter.string(from: lastDayDate)
-
-        return {
-            return formattedDate
-        }
+        return dateFormatter.string(from: lastDayDate)
     }
     
     private func dateParts() -> [String]? {
