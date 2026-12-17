@@ -34,19 +34,23 @@ struct CardReading {
         let rows = lines.map { $0.uppercased().trimmingCharacters(in: .whitespacesAndNewlines) }
         let digits = rows.map { $0.filter { !$0.isWhitespace && $0 != "-" } }
         var numbers = Set(digits.filter(validNumber))
-        // Two adjacent rows of digit groups may be one wrapped number. When a row
-        // is also a valid number on its own, the frame is ambiguous and reads as
-        // no number at all, so a 19-digit card never becomes a 16-digit card with
-        // a stray code and a 16-digit card never gains a tail. A date such as
-        // 8-32 or 8 32 is not a digit group and never joins.
+        // Two adjacent rows of digit groups, each 4 to 12 digits, may be one
+        // wrapped number. When two adjacent rows read as a number together and
+        // one of them is a number on its own, the frame is ambiguous and reads
+        // as no number at all: a 19-digit card never becomes a 16-digit card
+        // with a stray code, and a 16-digit card never gains a tail. A date such
+        // as 8-32 or 8 32 is not a digit group and never joins.
+        var ambiguous = false
         for (index, first) in digits.enumerated().dropLast() {
             let second = digits[index + 1]
-            guard isDigitGroups(rows[index]), isDigitGroups(rows[index + 1]),
-                  (3...16).contains(first.count), (3...16).contains(second.count),
-                  validNumber(first + second) else { continue }
-            numbers.insert(first + second)
+            guard isDigitGroups(rows[index]), isDigitGroups(rows[index + 1]), validNumber(first + second) else { continue }
+            if validNumber(first) || validNumber(second) {
+                ambiguous = true
+            } else if (4...12).contains(first.count) && (4...12).contains(second.count) {
+                numbers.insert(first + second)
+            }
         }
-        guard numbers.count == 1, let number = numbers.first,
+        guard !ambiguous, numbers.count == 1, let number = numbers.first,
               let brand = CardBrand.getCardBrand(text: number).bestMatchCardBrand else { return nil }
         var dates = Set<String>(), codes = Set<String>()
         func addCode(_ code: String, labeled: Bool = false) {
